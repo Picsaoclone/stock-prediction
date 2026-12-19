@@ -88,6 +88,11 @@ stock_prediction_app/
 
 ## 🔧 API Endpoints
 
+Danh sách endpoint hiện được trích xuất trực tiếp từ Flask và có thể xem tại:
+
+- **API Documentation:** `http://localhost:5000/api/docs`
+- **OpenAPI JSON:** `http://localhost:5000/api/openapi.json`
+
 | Endpoint | Method | Mô tả |
 |----------|--------|-------|
 | `/` | GET | Trang chủ |

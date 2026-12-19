@@ -15,7 +15,7 @@ if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
 
 import math
 
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, Response
 from flask_cors import CORS
 from datetime import datetime, timedelta
 import os
@@ -5443,6 +5443,125 @@ def api_backtest(symbol):
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/openapi.json')
+def openapi_spec():
+    """OpenAPI specification generated from the registered Flask routes."""
+    paths = {}
+    for rule in app.url_map.iter_rules():
+        rule_path = str(rule)
+        if rule_path == '/static/<path:filename>' or rule_path in {'/api/openapi.json', '/api/docs'}:
+            continue
+
+        openapi_path = rule_path
+        for part in rule.arguments:
+            openapi_path = openapi_path.replace(f'<{part}>', f'{{{part}}}')
+
+        methods = sorted(
+            method for method in rule.methods
+            if method not in {'HEAD', 'OPTIONS'}
+        )
+        parameters = [{
+            'name': part,
+            'in': 'path',
+            'required': True,
+            'schema': {'type': 'string'},
+        } for part in rule.arguments]
+
+        operations = {}
+        for method in methods:
+            view = app.view_functions.get(rule.endpoint)
+            summary = (getattr(view, '__doc__', '') or rule.endpoint).strip().split('\n')[0]
+            operations[method.lower()] = {
+                'summary': summary,
+                'parameters': parameters,
+                'responses': {
+                    '200': {'description': 'Successful response'},
+                    '400': {'description': 'Invalid request'},
+                    '401': {'description': 'Authentication required'},
+                    '500': {'description': 'Server error'},
+                },
+            }
+
+        paths[openapi_path] = operations
+
+    return jsonify({
+        'openapi': '3.0.3',
+        'info': {
+            'title': 'Vietnamese Stock Prediction API',
+            'version': '1.0.0',
+            'description': 'Market data, technical analysis, ML prediction, news, portfolio, chatbot and backtesting API.',
+        },
+        'servers': [{'url': '/'}],
+        'paths': dict(sorted(paths.items())),
+    })
+
+
+@app.route('/api/docs')
+def api_docs():
+    """Interactive browser page listing all API endpoints."""
+    html = """
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Documentation</title>
+  <style>
+    body { margin: 0; background: #0b1220; color: #e5edf7; font-family: Inter, Segoe UI, sans-serif; }
+    header { padding: 22px 28px; background: #111b2e; border-bottom: 1px solid #263650; }
+    h1 { margin: 0 0 6px; font-size: 24px; } #status { color: #91a4bf; font-size: 13px; }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 18px; }
+    input { flex: 1; min-width: 180px; border: 1px solid #304460; background: #101a2b; color: #fff; border-radius: 8px; padding: 10px 12px; }
+    button { border: 0; border-radius: 8px; background: #2f80ed; color: #fff; padding: 10px 14px; cursor: pointer; }
+    .endpoint { border: 1px solid #263650; border-radius: 10px; margin: 9px 0; overflow: hidden; background: #101a2b; }
+    .endpoint-head { display: flex; gap: 10px; align-items: center; padding: 12px 14px; cursor: pointer; }
+    .method { min-width: 64px; text-align: center; border-radius: 5px; padding: 5px 7px; font-size: 12px; font-weight: 700; color: #07111f; background: #8bd3a8; }
+    .method.post { background: #ffd166; } .method.put,.method.patch { background: #f4a261; } .method.delete { background: #ef767a; }
+    .path { font-family: Consolas, monospace; color: #dce9fa; }
+    .summary { margin-left: auto; color: #91a4bf; font-size: 13px; }
+    .details { display: none; border-top: 1px solid #263650; padding: 12px 14px; color: #b9c7da; }
+    .endpoint.open .details { display: block; } code { background: #09101c; border-radius: 5px; padding: 2px 5px; }
+  </style>
+</head>
+<body>
+  <header><h1>Vietnamese Stock Prediction API</h1><div id="status">Loading endpoints...</div></header>
+  <main>
+    <div class="toolbar"><input id="search" placeholder="Search endpoint or summary"><button id="openapi">Open OpenAPI JSON</button></div>
+    <div id="list"></div>
+  </main>
+  <script>
+    const list = document.getElementById('list');
+    const status = document.getElementById('status');
+    document.getElementById('openapi').onclick = () => window.open('/api/openapi.json', '_blank');
+    fetch('/api/openapi.json').then(r => r.json()).then(spec => {
+      const rows = [];
+      for (const [path, ops] of Object.entries(spec.paths)) {
+        for (const [method, op] of Object.entries(ops)) rows.push({path, method, op});
+      }
+      status.textContent = `${rows.length} registered operations`;
+      function render(filter='') {
+        const needle = filter.toLowerCase();
+        list.innerHTML = '';
+        rows.filter(row => `${row.method} ${row.path} ${row.op.summary}`.toLowerCase().includes(needle)).forEach(row => {
+          const div = document.createElement('div');
+          div.className = 'endpoint';
+          const params = (row.op.parameters || []).map(p => `<code>${p.name}</code> (${p.in}, required)`).join(', ') || 'None';
+          div.innerHTML = `<div class="endpoint-head"><span class="method ${row.method}">${row.method.toUpperCase()}</span><span class="path">${row.path}</span><span class="summary">${row.op.summary || ''}</span></div><div class="details"><b>Path parameters:</b> ${params}<br><b>Response:</b> JSON</div>`;
+          div.querySelector('.endpoint-head').onclick = () => div.classList.toggle('open');
+          list.appendChild(div);
+        });
+      }
+      document.getElementById('search').oninput = e => render(e.target.value);
+      render();
+    }).catch(() => { status.textContent = 'Unable to load API specification'; });
+  </script>
+</body>
+</html>
+"""
+    return Response(html, mimetype='text/html')
 
 
 if __name__ == '__main__':
