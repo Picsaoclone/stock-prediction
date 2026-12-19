@@ -1,0 +1,673 @@
+<!-- PREMIUM FEATURES - Thêm vào file index.html -->
+
+<!-- 1. CSS cho Premium Features (thêm vào <style>) -->
+<style>
+/* Premium Tabs */
+.premium-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin: 1.5rem 0 1rem 0;
+    border-bottom: 2px solid #e5e7eb;
+    overflow-x: auto;
+}
+
+.premium-tab {
+    padding: 0.75rem 1.5rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    color: var(--text-light);
+}
+
+.premium-tab:hover {
+    color: var(--primary);
+}
+
+.premium-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+.premium-tab .badge {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    margin-left: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    color: white;
+    border-radius: 1rem;
+}
+
+/* Tab Content */
+.tab-content {
+    display: none;
+    padding: 1.5rem 0;
+}
+
+.tab-content.active {
+    display: block;
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Intraday Chart */
+.intraday-controls {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.interval-btn {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    background: var(--neutral-light);
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.interval-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.interval-btn.active {
+    background: var(--primary);
+    color: white;
+    border-color: var(--primary);
+}
+
+.candle-grid {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.candle-item {
+    display: grid;
+    grid-template-columns: 100px 1fr 80px 80px 80px 80px;
+    gap: 1rem;
+    padding: 0.75rem;
+    background: var(--neutral-light);
+    border-radius: 0.5rem;
+    align-items: center;
+    font-size: 0.875rem;
+}
+
+.candle-time {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.candle-bar {
+    width: 100%;
+    height: 24px;
+    background: linear-gradient(90deg, #e5e7eb 0%, #e5e7eb 100%);
+    border-radius: 0.25rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.candle-fill {
+    position: absolute;
+    height: 100%;
+    border-radius: 0.25rem;
+    transition: width 0.3s;
+}
+
+.candle-fill.bullish {
+    background: linear-gradient(90deg, var(--success) 0%, #15803d 100%);
+}
+
+.candle-fill.bearish {
+    background: linear-gradient(90deg, var(--danger) 0%, #b91c1c 100%);
+}
+
+/* Price Zones */
+.zones-grid {
+    display: grid;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.zone-card {
+    padding: 1rem;
+    border-radius: 0.75rem;
+    border-left: 4px solid;
+    background: var(--neutral-light);
+    transition: all 0.2s;
+}
+
+.zone-card:hover {
+    transform: translateX(4px);
+    box-shadow: var(--shadow);
+}
+
+.zone-card.strong-buy {
+    border-color: #16a34a;
+    background: linear-gradient(90deg, #dcfce7 0%, #f0fdf4 100%);
+}
+
+.zone-card.buy {
+    border-color: #3b82f6;
+    background: linear-gradient(90deg, #dbeafe 0%, #eff6ff 100%);
+}
+
+.zone-card.hold {
+    border-color: #f59e0b;
+    background: linear-gradient(90deg, #fef3c7 0%, #fffbeb 100%);
+}
+
+.zone-card.sell {
+    border-color: #ef4444;
+    background: linear-gradient(90deg, #fee2e2 0%, #fef2f2 100%);
+}
+
+.zone-card.strong-sell {
+    border-color: #dc2626;
+    background: linear-gradient(90deg, #fecaca 0%, #fee2e2 100%);
+}
+
+.zone-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.zone-type {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.zone-confidence {
+    font-size: 0.875rem;
+    font-weight: 600;
+    padding: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.zone-price-range {
+    font-size: 0.875rem;
+    color: var(--text-light);
+    margin-bottom: 0.75rem;
+}
+
+.zone-indicators {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.zone-indicator-tag {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    background: rgba(0, 0, 0, 0.05);
+    border-radius: 1rem;
+}
+
+.zone-description {
+    font-size: 0.875rem;
+    color: var(--text);
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+/* Price Depth (Order Book) */
+.depth-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.depth-side {
+    background: var(--neutral-light);
+    border-radius: 0.75rem;
+    padding: 1rem;
+}
+
+.depth-header {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    text-align: center;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid #e5e7eb;
+}
+
+.depth-header.bid { color: var(--success); }
+.depth-header.ask { color: var(--danger); }
+
+.depth-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 100px;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    margin-bottom: 0.25rem;
+    border-radius: 0.375rem;
+    position: relative;
+    overflow: hidden;
+}
+
+.depth-row::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    opacity: 0.1;
+    transition: width 0.3s;
+}
+
+.depth-row.bid::before {
+    background: var(--success);
+}
+
+.depth-row.ask::before {
+    background: var(--danger);
+}
+
+.depth-price {
+    font-weight: 600;
+    z-index: 1;
+}
+
+.depth-price.bid { color: var(--success); }
+.depth-price.ask { color: var(--danger); }
+
+.depth-bar {
+    height: 6px;
+    border-radius: 3px;
+    align-self: center;
+    z-index: 1;
+}
+
+.depth-bar.bid { background: var(--success); }
+.depth-bar.ask { background: var(--danger); }
+
+.depth-volume {
+    text-align: right;
+    font-size: 0.875rem;
+    font-weight: 500;
+    z-index: 1;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .candle-item {
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+    }
+    
+    .depth-container {
+        grid-template-columns: 1fr;
+    }
+    
+    .premium-tabs {
+        font-size: 0.75rem;
+    }
+    
+    .premium-tab {
+        padding: 0.5rem 1rem;
+    }
+}
+</style>
+
+<!-- 2. HTML Structure (thêm sau prediction-result section) -->
+<div class="prediction-result" id="premiumFeatures" style="display:none;">
+    <!-- Premium Tabs -->
+    <div class="premium-tabs">
+        <button class="premium-tab active" data-tab="intraday">
+            📊 Dữ liệu phút <span class="badge">PREMIUM</span>
+        </button>
+        <button class="premium-tab" data-tab="price-zones">
+            🎯 Vùng giá thông minh <span class="badge">PREMIUM</span>
+        </button>
+        <button class="premium-tab" data-tab="depth">
+            📈 Sổ lệnh (Bid/Ask) <span class="badge">PREMIUM</span>
+        </button>
+    </div>
+
+    <!-- Tab 1: Intraday Data -->
+    <div class="tab-content active" id="tab-intraday">
+        <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem;">
+            📊 Dữ liệu giao dịch theo phút
+        </h3>
+        
+        <div class="intraday-controls">
+            <button class="interval-btn active" data-interval="1m">1 phút</button>
+            <button class="interval-btn" data-interval="5m">5 phút</button>
+            <button class="interval-btn" data-interval="15m">15 phút</button>
+            <button class="interval-btn" data-interval="30m">30 phút</button>
+            <button class="interval-btn" data-interval="1H">1 giờ</button>
+        </div>
+
+        <div class="candle-grid" id="intradayGrid">
+            <!-- Will be populated by JavaScript -->
+            <p style="text-align: center; color: var(--text-light); padding: 2rem;">
+                Chọn mã cổ phiếu để xem dữ liệu intraday
+            </p>
+        </div>
+    </div>
+
+    <!-- Tab 2: Price Zones -->
+    <div class="tab-content" id="tab-price-zones">
+        <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem;">
+            🎯 Phân tích vùng giá mua/bán thông minh
+        </h3>
+        
+        <div id="priceZonesContainer">
+            <p style="text-align: center; color: var(--text-light); padding: 2rem;">
+                Chọn mã cổ phiếu để phân tích vùng giá
+            </p>
+        </div>
+    </div>
+
+    <!-- Tab 3: Price Depth -->
+    <div class="tab-content" id="tab-depth">
+        <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem;">
+            📈 Sổ lệnh mua/bán (Order Book)
+        </h3>
+        
+        <div class="depth-container" id="depthContainer">
+            <div class="depth-side">
+                <div class="depth-header bid">🟢 Lệnh Mua (Bid)</div>
+                <div id="bidOrders">
+                    <p style="text-align: center; color: var(--text-light); padding: 2rem;">
+                        Chọn mã để xem sổ lệnh
+                    </p>
+                </div>
+            </div>
+            
+            <div class="depth-side">
+                <div class="depth-header ask">🔴 Lệnh Bán (Ask)</div>
+                <div id="askOrders">
+                    <p style="text-align: center; color: var(--text-light); padding: 2rem;">
+                        Chọn mã để xem sổ lệnh
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. JavaScript (thêm vào cuối script section) -->
+<script>
+// Premium Tab Switching
+document.querySelectorAll('.premium-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        const targetTab = tab.dataset.tab;
+        
+        // Update active tab
+        document.querySelectorAll('.premium-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        
+        // Show corresponding content
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+        document.getElementById(`tab-${targetTab}`).classList.add('active');
+    });
+});
+
+// Interval Selection
+let currentInterval = '5m';
+document.querySelectorAll('.interval-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.interval-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentInterval = btn.dataset.interval;
+        
+        // Reload intraday data with new interval
+        const currentSymbol = document.getElementById('resultSymbol')?.textContent;
+        if (currentSymbol) {
+            loadIntradayData(currentSymbol, currentInterval);
+        }
+    });
+});
+
+// Load Premium Features when analyzing stock
+async function loadPremiumFeatures(symbol) {
+    const premiumSection = document.getElementById('premiumFeatures');
+    premiumSection.style.display = 'block';
+    premiumSection.classList.add('show');
+    
+    // Load all premium data
+    await Promise.all([
+        loadIntradayData(symbol, currentInterval),
+        loadPriceZones(symbol),
+        loadPriceDepth(symbol)
+    ]);
+}
+
+// 1. Load Intraday Data
+async function loadIntradayData(symbol, interval = '5m') {
+    const grid = document.getElementById('intradayGrid');
+    grid.innerHTML = '<p style="text-align: center; padding: 2rem;">⏳ Đang tải dữ liệu...</p>';
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/stock/${symbol}/intraday?interval=${interval}`, {
+            headers: getAuthHeaders()
+        });
+        const data = await response.json();
+        
+        if (data.error) {
+            grid.innerHTML = `<p style="text-align: center; color: var(--danger); padding: 2rem;">${data.error}</p>`;
+            return;
+        }
+        
+        if (!data.data || data.data.length === 0) {
+            grid.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 2rem;">Không có dữ liệu intraday</p>';
+            return;
+        }
+        
+        // Display candles (limit to 50 most recent)
+        const candles = data.data.slice(-50);
+        grid.innerHTML = candles.reverse().map(candle => {
+            const isBullish = candle.close >= candle.open;
+            const changePercent = ((candle.close - candle.open) / candle.open * 100).toFixed(2);
+            const priceRange = candle.high - candle.low;
+            const barWidth = priceRange > 0 ? ((candle.close - candle.low) / priceRange * 100) : 50;
+            
+            return `
+                <div class="candle-item">
+                    <div class="candle-time">${candle.time}</div>
+                    <div class="candle-bar">
+                        <div class="candle-fill ${isBullish ? 'bullish' : 'bearish'}" 
+                             style="width: ${barWidth}%;"></div>
+                    </div>
+                    <div style="font-weight: 600; color: ${isBullish ? 'var(--success)' : 'var(--danger)'};">
+                        ${candle.open.toLocaleString()}
+                    </div>
+                    <div style="font-weight: 600; color: ${isBullish ? 'var(--success)' : 'var(--danger)'};">
+                        ${candle.close.toLocaleString()}
+                    </div>
+                    <div style="color: var(--text-light);">${candle.high.toLocaleString()}</div>
+                    <div style="color: var(--text-light);">${candle.low.toLocaleString()}</div>
+                </div>
+            `;
+        }).join('');
+        
+    } catch (error) {
+        console.error('Error loading intraday data:', error);
+        grid.innerHTML = '<p style="text-align: center; color: var(--danger); padding: 2rem;">Lỗi tải dữ liệu</p>';
+    }
+}
+
+// 2. Load Price Zones
+async function loadPriceZones(symbol) {
+    const container = document.getElementById('priceZonesContainer');
+    container.innerHTML = '<p style="text-align: center; padding: 2rem;">⏳ Đang phân tích vùng giá...</p>';
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/stock/${symbol}/price-zones`, {
+            headers: getAuthHeaders()
+        });
+        const data = await response.json();
+        
+        if (data.error) {
+            container.innerHTML = `<p style="text-align: center; color: var(--danger); padding: 2rem;">${data.error}</p>`;
+            return;
+        }
+        
+        // Display zones
+        const zones = data.zones || [];
+        if (zones.length === 0) {
+            container.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 2rem;">Không có dữ liệu vùng giá</p>';
+            return;
+        }
+        
+        const zonesHTML = zones.map(zone => {
+            const zoneClass = zone.type.toLowerCase().replace(' ', '-');
+            return `
+                <div class="zone-card ${zoneClass}">
+                    <div class="zone-header">
+                        <div class="zone-type">${zone.type}</div>
+                        <div class="zone-confidence">${zone.confidence}%</div>
+                    </div>
+                    <div class="zone-price-range">
+                        📍 Giá: ${zone.price_range.min.toLocaleString()} - ${zone.price_range.max.toLocaleString()} VNĐ
+                    </div>
+                    <div class="zone-indicators">
+                        ${zone.indicators.map(ind => `<span class="zone-indicator-tag">${ind}</span>`).join('')}
+                    </div>
+                    <div class="zone-description">${zone.description}</div>
+                </div>
+            `;
+        }).join('');
+        
+        // Add recommendation
+        const recommendation = data.recommendation ? `
+            <div style="margin-top: 1.5rem; padding: 1rem; background: var(--primary); color: white; border-radius: 0.75rem;">
+                <strong>💡 Khuyến nghị:</strong> ${data.recommendation}
+            </div>
+        ` : '';
+        
+        container.innerHTML = `
+            <div class="zones-grid">
+                ${zonesHTML}
+            </div>
+            ${recommendation}
+        `;
+        
+    } catch (error) {
+        console.error('Error loading price zones:', error);
+        container.innerHTML = '<p style="text-align: center; color: var(--danger); padding: 2rem;">Lỗi phân tích vùng giá</p>';
+    }
+}
+
+// 3. Load Price Depth
+async function loadPriceDepth(symbol) {
+    const bidContainer = document.getElementById('bidOrders');
+    const askContainer = document.getElementById('askOrders');
+    
+    bidContainer.innerHTML = '<p style="text-align: center; padding: 2rem;">⏳ Đang tải...</p>';
+    askContainer.innerHTML = '<p style="text-align: center; padding: 2rem;">⏳ Đang tải...</p>';
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/stock/${symbol}/depth`, {
+            headers: getAuthHeaders()
+        });
+        const data = await response.json();
+        
+        if (data.error) {
+            const errorMsg = `<p style="text-align: center; color: var(--danger); padding: 1rem;">${data.error}</p>`;
+            bidContainer.innerHTML = errorMsg;
+            askContainer.innerHTML = errorMsg;
+            return;
+        }
+        
+        // Display bid orders
+        const bids = data.bid || [];
+        if (bids.length === 0) {
+            bidContainer.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 1rem;">Không có lệnh mua</p>';
+        } else {
+            const maxBidVolume = Math.max(...bids.map(b => b.volume));
+            bidContainer.innerHTML = bids.map(bid => {
+                const widthPercent = (bid.volume / maxBidVolume * 100);
+                return `
+                    <div class="depth-row bid" style="--width: ${widthPercent}%;">
+                        <div class="depth-price bid">${bid.price.toLocaleString()}</div>
+                        <div class="depth-bar bid" style="width: ${widthPercent}%;"></div>
+                        <div class="depth-volume">${bid.volume.toLocaleString()}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Display ask orders
+        const asks = data.ask || [];
+        if (asks.length === 0) {
+            askContainer.innerHTML = '<p style="text-align: center; color: var(--text-light); padding: 1rem;">Không có lệnh bán</p>';
+        } else {
+            const maxAskVolume = Math.max(...asks.map(a => a.volume));
+            askContainer.innerHTML = asks.map(ask => {
+                const widthPercent = (ask.volume / maxAskVolume * 100);
+                return `
+                    <div class="depth-row ask" style="--width: ${widthPercent}%;">
+                        <div class="depth-price ask">${ask.price.toLocaleString()}</div>
+                        <div class="depth-bar ask" style="width: ${widthPercent}%;"></div>
+                        <div class="depth-volume">${ask.volume.toLocaleString()}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+    } catch (error) {
+        console.error('Error loading price depth:', error);
+        const errorMsg = '<p style="text-align: center; color: var(--danger); padding: 1rem;">Lỗi tải sổ lệnh</p>';
+        bidContainer.innerHTML = errorMsg;
+        askContainer.innerHTML = errorMsg;
+    }
+}
+
+// Modify existing analyzeStock function to also load premium features
+// Find and update the analyzeStock function to include:
+/*
+async function analyzeStock(symbol) {
+    showLoading(true);
+    predictionResult.classList.remove('show');
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/analyze/${symbol}`, {
+            headers: getAuthHeaders()
+        });
+        const data = await response.json();
+        
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        
+        displayResult(data);
+        
+        // ⭐ ADD THIS LINE ⭐
+        await loadPremiumFeatures(symbol);
+        
+    } catch (error) {
+        console.error('Error analyzing stock:', error);
+        alert('Có lỗi xảy ra. Vui lòng thử lại sau.');
+    } finally {
+        showLoading(false);
+    }
+}
+*/
+</script>

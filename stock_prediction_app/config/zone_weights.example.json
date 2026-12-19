@@ -1,0 +1,6 @@
+{
+  "_comment": "Neutral development weights. Production weights are confidential: set ZONE_SCORE_WEIGHTS or create config/zone_weights.json on the server (git-ignored).",
+  "supertrend": 0.3333,
+  "news": 0.3333,
+  "sector": 0.3334
+}

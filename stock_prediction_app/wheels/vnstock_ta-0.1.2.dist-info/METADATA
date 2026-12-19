@@ -1,0 +1,25 @@
+Metadata-Version: 2.4
+Name: vnstock_ta
+Version: 0.1.2
+Summary: A Python package for technical analysis integrating Vnstock data
+Author-email: Vnstock HQ <support@vnstocks.com>
+Maintainer-email: Vnstock HQ <support@vnstocks.com>
+License: MIT License
+Project-URL: Homepage, https://github.com/vnstock-hq/vnstock_ta
+Project-URL: Repository, https://github.com/vnstock-hq/vnstock_ta
+Project-URL: Issues, https://github.com/vnstock-hq/vnstock_ta/issues
+Keywords: technical-analysis,vnstock,finance,python
+Classifier: Programming Language :: Python :: 3
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Operating System :: OS Independent
+Requires-Python: <3.15,>=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=2.0.0
+Requires-Dist: pandas>=2.0.0
+Requires-Dist: pta-reload>=1.0.3
+Requires-Dist: pyecharts>=2.0.8
+Requires-Dist: vnstock>=3.2.1
+Requires-Dist: panel>=1.6.1
+Requires-Dist: vnii @ https://github.com/vnstock-hq/licensing/releases/download/vnii-0.1.2/vnii-0.1.2.tar.gz
+
+# Vnstock Data

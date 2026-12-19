@@ -1,0 +1,20 @@
+# Nixpacks configuration for Railway
+# This file configures the build process for Python app with vnstock premium
+# Uses Railway Volume to persist vnstock device registration
+
+[phases.setup]
+nixPkgs = ["python311", "python311Packages.pip", "python311Packages.virtualenv"]
+
+[phases.install]
+cmds = [
+    "python -m venv .venv",
+    ".venv/bin/pip install --upgrade pip",
+    ".venv/bin/pip install -r requirements.txt",
+    "cp -r wheels/vnii .venv/lib/python3.11/site-packages/",
+    "cp -r wheels/vnii-0.1.9.dist-info .venv/lib/python3.11/site-packages/",
+    "cp -r wheels/vnstock_data .venv/lib/python3.11/site-packages/",
+    "cp -r wheels/vnstock_data-2.3.4.dist-info .venv/lib/python3.11/site-packages/"
+]
+
+[start]
+cmd = "mkdir -p /app/vnstock_cache/id && rm -rf /root/.vnstock/id && mkdir -p /root/.vnstock && ln -sf /app/vnstock_cache/id /root/.vnstock/id && .venv/bin/gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120"

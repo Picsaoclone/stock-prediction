@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: vnii
+Version: 0.1.9
+Author-email: Vnstock HQ <support@vnstocks.com>
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Operating System :: OS Independent
+Requires-Python: >=3.10
+Requires-Dist: requests
+Requires-Dist: cryptography
+Requires-Dist: cffi>=1.17.1
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pytest-cov; extra == "dev"

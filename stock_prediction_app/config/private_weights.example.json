@@ -1,0 +1,19 @@
+{
+  "_comment": "Example only: equal weights (news_match.industry is a neutral 0.5 discount) for development. Production weights live in config/private_weights.json (git-ignored) or in the file named by PRIVATE_WEIGHTS_FILE.",
+  "unified": {"news": 1, "long_term": 1, "flow": 1, "supertrend": 1, "sector_wave": 1},
+  "daily_pick": {"technical": 1, "ml": 1, "momentum": 1},
+  "horizon_short": {"news": 1, "supertrend": 1, "flow": 1},
+  "horizon_mid": {"long_term": 1, "supertrend": 1, "news": 1},
+  "horizon_long": {"long_term": 1, "sector": 1},
+  "trade_quality": {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1},
+  "confidence": {"supertrend": 1, "agreement": 1},
+  "flow": {"foreign": 1, "prop": 1},
+  "legacy_combined": {"technical": 1, "ml": 1, "sentiment": 1, "fundamental": 1},
+  "legacy_no_fundamental": {"technical": 1, "ml": 1, "sentiment": 1},
+  "legacy_tech_sentiment": {"technical": 1, "sentiment": 1},
+  "news_impact": {"price_impact": 1, "credibility": 1, "recency": 1, "coverage": 1},
+  "ta_indicators": {"rsi": 1, "macd": 1, "bollinger": 1, "stochastic": 1, "trend_ma": 1, "volume": 1, "adx": 1},
+  "fundamental": {"pe": 1, "roe": 1, "roa": 1, "pb": 1, "eps": 1, "growth": 1},
+  "backtest_ta_ml": {"ta": 1, "ml": 1},
+  "news_match": {"industry": 0.5}
+}

@@ -1,0 +1,31 @@
+symbol,industry_code,industry_name
+ACB,11,Ngân hàng
+BID,11,Ngân hàng
+CTG,11,Ngân hàng
+DGC,18,SX Nhựa - Hóa chất
+FPT,6,Công nghệ và thông tin
+GAS,22,Tiện ích
+GVR,18,SX Nhựa - Hóa chất
+HDB,11,Ngân hàng
+HPG,21,Vật liệu xây dựng
+LPB,11,Ngân hàng
+MBB,11,Ngân hàng
+MSN,19,Thực phẩm - Đồ uống
+MWG,7,Bán lẻ
+PLX,1,Bán buôn
+SAB,19,Thực phẩm - Đồ uống
+SHB,11,Ngân hàng
+SSB,11,Ngân hàng
+SSI,5,Chứng khoán
+STB,11,Ngân hàng
+TCB,11,Ngân hàng
+TPB,11,Ngân hàng
+VCB,11,Ngân hàng
+VHM,3,Bất động sản
+VIB,11,Ngân hàng
+VIC,3,Bất động sản
+VJC,23,Vận tải - kho bãi
+VNM,19,Thực phẩm - Đồ uống
+VPB,11,Ngân hàng
+VPL,25,"Dịch vụ lưu trú, ăn uống, giải trí"
+VRE,3,Bất động sản

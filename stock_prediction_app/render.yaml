@@ -1,0 +1,22 @@
+# Render.com Configuration
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: stock-prediction-api
+    runtime: python
+    region: singapore  # Gần Việt Nam nhất
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    envVars:
+      - key: MONGODB_URI
+        sync: false  # Set manually in dashboard
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FLASK_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.11.0"
+    healthCheckPath: /api/health
+    autoDeploy: true

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "46a548ac21494f528119dddffe7105ba",
+    "user_id": "user_20260202195243_123",
+    "display_name": "User",
+    "title": "Bài đăng mẫu",
+    "content": "VN30 tăng ?",
+    "industry": "Dầu khí",
+    "created_at": "2026-04-14T16:49:06.980247"
+  },
+  {
+    "id": "b4e959e831a74947906c48c4e90b5399",
+    "user_id": "user_20260202195243_123",
+    "display_name": "User",
+    "title": "Bài đăng mẫu 2",
+    "content": "VN30 Giảm ?",
+    "industry": "Điện - Năng lượng",
+    "image_url": "/static/uploads/community/8d7e1e93948c4b540b6403cb170dcc35.png",
+    "created_at": "2026-04-14T20:30:47.240716"
+  }
+]

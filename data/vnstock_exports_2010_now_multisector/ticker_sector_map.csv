@@ -1,0 +1,121 @@
+ticker,raw_industry,raw_sector,industry_code,standardized_sector,source,keep
+AAA,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+AAV,Bất động sản,,3,Bất động sản,kbs,1
+ABS,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+ACB,Ngân hàng,,11,Ngân hàng,kbs,1
+ACC,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+ADP,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+AFX,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+AGG,Bất động sản,,3,Bất động sản,kbs,1
+AGR,Chứng khoán,,5,Chứng khoán,kbs,1
+ALT,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+AME,Xây dựng,,24,Xây dựng,kbs,1
+ANT,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+APG,Chứng khoán,,5,Chứng khoán,kbs,1
+APH,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+API,Bất động sản,,3,Bất động sản,kbs,1
+APS,Chứng khoán,,5,Chứng khoán,kbs,1
+ARM,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+ASG,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+ASP,Tiện ích,,22,Tiện ích,kbs,1
+AST,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+BAF,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+BAX,Bất động sản,,3,Bất động sản,kbs,1
+BBS,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+BCC,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+BCE,Bất động sản,,3,Bất động sản,kbs,1
+BCF,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+BCG,Xây dựng,,24,Xây dựng,kbs,1
+BCM,Bất động sản,,3,Bất động sản,kbs,1
+BFC,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+BHN,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+BID,Ngân hàng,,11,Ngân hàng,kbs,1
+BMP,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+BNA,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+BPC,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+BSI,Chứng khoán,,5,Chứng khoán,kbs,1
+BTP,Tiện ích,,22,Tiện ích,kbs,1
+BTS,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+BTW,Tiện ích,,22,Tiện ích,kbs,1
+BVS,Chứng khoán,,5,Chứng khoán,kbs,1
+BWE,Tiện ích,,22,Tiện ích,kbs,1
+BXH,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+C47,Xây dựng,,24,Xây dựng,kbs,1
+C69,Xây dựng,,24,Xây dựng,kbs,1
+CAG,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+CCC,Xây dựng,,24,Xây dựng,kbs,1
+CCL,Bất động sản,,3,Bất động sản,kbs,1
+CCR,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+CDC,Bất động sản,,3,Bất động sản,kbs,1
+CDN,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+CEO,Bất động sản,,3,Bất động sản,kbs,1
+CHP,Tiện ích,,22,Tiện ích,kbs,1
+CIA,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+CIG,Bất động sản,,3,Bất động sản,kbs,1
+CII,Xây dựng,,24,Xây dựng,kbs,1
+CLH,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+CLL,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+CLW,Tiện ích,,22,Tiện ích,kbs,1
+CMC,Bán buôn,,1,Bán buôn,kbs,1
+CMS,Xây dựng,,24,Xây dựng,kbs,1
+CNG,Tiện ích,,22,Tiện ích,kbs,1
+CRC,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+CTD,Xây dựng,,24,Xây dựng,kbs,1
+CTG,Ngân hàng,,11,Ngân hàng,kbs,1
+CTI,Xây dựng,,24,Xây dựng,kbs,1
+CTS,Chứng khoán,,5,Chứng khoán,kbs,1
+CVT,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+CX8,Xây dựng,,24,Xây dựng,kbs,1
+DBC,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+DDG,Tiện ích,,22,Tiện ích,kbs,1
+DGC,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+DGW,Bán buôn,,1,Bán buôn,kbs,1
+DL1,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+DNC,Tiện ích,,22,Tiện ích,kbs,1
+DRL,Tiện ích,,22,Tiện ích,kbs,1
+DS3,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+DSC,Chứng khoán,,5,Chứng khoán,kbs,1
+DSE,Chứng khoán,,5,Chứng khoán,kbs,1
+DTL,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+DXV,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+EVS,Chứng khoán,,5,Chứng khoán,kbs,1
+FCM,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+FID,Bán buôn,,1,Bán buôn,kbs,1
+FPT,Công nghệ và thông tin,,6,Công nghệ và thông tin,kbs,1
+FTS,Chứng khoán,,5,Chứng khoán,kbs,1
+GAS,Tiện ích,,22,Tiện ích,kbs,1
+GEL,Bán buôn,,1,Bán buôn,kbs,1
+GKM,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+GVR,SX Nhựa - Hóa chất,,18,SX Nhựa - Hóa chất,kbs,1
+HAD,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+HAT,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+HDB,Ngân hàng,,11,Ngân hàng,kbs,1
+HHC,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+HHS,Bán buôn,,1,Bán buôn,kbs,1
+HMC,Bán buôn,,1,Bán buôn,kbs,1
+HPG,Vật liệu xây dựng,,21,Vật liệu xây dựng,kbs,1
+HTL,Bán buôn,,1,Bán buôn,kbs,1
+JVC,Bán buôn,,1,Bán buôn,kbs,1
+KDM,Bán buôn,,1,Bán buôn,kbs,1
+KMT,Bán buôn,,1,Bán buôn,kbs,1
+LPB,Ngân hàng,,11,Ngân hàng,kbs,1
+MBB,Ngân hàng,,11,Ngân hàng,kbs,1
+MSN,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+MWG,Bán lẻ,,7,Bán lẻ,kbs,1
+PLX,Bán buôn,,1,Bán buôn,kbs,1
+SAB,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+SHB,Ngân hàng,,11,Ngân hàng,kbs,1
+SSB,Ngân hàng,,11,Ngân hàng,kbs,1
+SSI,Chứng khoán,,5,Chứng khoán,kbs,1
+STB,Ngân hàng,,11,Ngân hàng,kbs,1
+TCB,Ngân hàng,,11,Ngân hàng,kbs,1
+TPB,Ngân hàng,,11,Ngân hàng,kbs,1
+VCB,Ngân hàng,,11,Ngân hàng,kbs,1
+VHM,Bất động sản,,3,Bất động sản,kbs,1
+VIB,Ngân hàng,,11,Ngân hàng,kbs,1
+VIC,Bất động sản,,3,Bất động sản,kbs,1
+VJC,Vận tải - kho bãi,,23,Vận tải - kho bãi,kbs,1
+VNM,Thực phẩm - Đồ uống,,19,Thực phẩm - Đồ uống,kbs,1
+VPB,Ngân hàng,,11,Ngân hàng,kbs,1
+VPL,"Dịch vụ lưu trú, ăn uống, giải trí",,25,"Dịch vụ lưu trú, ăn uống, giải trí",kbs,1
+VRE,Bất động sản,,3,Bất động sản,kbs,1

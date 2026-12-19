@@ -1,0 +1,31 @@
+Metadata-Version: 2.4
+Name: vnstock_data
+Version: 2.3.4
+Summary: The enhanced Market Data Browser extension for the vnstock package.
+Author-email: Thinh Vu <mrthinh@live.com>
+License: Proprietary
+Project-URL: Homepage, https://github.com/vnstock-hq/vnstock-data-explorer
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Programming Language :: Python :: 3.13
+Classifier: Programming Language :: Python :: 3.14
+Classifier: Operating System :: OS Independent
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: pandas
+Requires-Dist: requests
+Requires-Dist: pydantic
+Requires-Dist: psutil
+Requires-Dist: vnai>=2.1.9
+Provides-Extra: dev
+Requires-Dist: flake8; extra == "dev"
+Provides-Extra: docs
+Requires-Dist: sphinx; extra == "docs"
+Requires-Dist: sphinx_rtd_theme; extra == "docs"
+Provides-Extra: test
+Requires-Dist: unittest; extra == "test"
+
+# data-explorer-release
+Mã nguồn phiên bản phát hành chính thức của vnstock-data-explorer

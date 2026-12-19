@@ -1,0 +1,19 @@
+# Bỏ qua các file không cần push lên Git
+.env
+*.pyc
+__pycache__/
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+*.log
+users_data.json
+portfolios_data.json
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+.vercel
