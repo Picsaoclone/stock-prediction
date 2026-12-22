@@ -1,11 +1,11 @@
 """
-User Authentication - Hệ thống đăng ký và đăng nhập
-Mỗi người dùng có danh mục cổ phiếu riêng
+User Authentication - Hệ thống đăng ký và đăng nhập (module cũ, giữ lại để tương thích).
+Ứng dụng Flask hiện dùng database.DatabaseManager; hashing dùng chung security.py.
 """
 
 import json
 import os
-import hashlib
+from security import hash_password, verify_password
 import secrets
 from datetime import datetime
 from typing import Dict, Optional
@@ -34,7 +34,7 @@ class UserAuth:
     """
     Quản lý đăng ký và đăng nhập người dùng
     - Lưu trữ local bằng JSON
-    - Password được hash bằng SHA-256
+    - Password được hash bằng PBKDF2-HMAC-SHA256 có salt (security.py)
     - Mỗi user có ID riêng để liên kết với portfolio
     """
     
@@ -68,8 +68,8 @@ class UserAuth:
             print(f"❌ Lỗi lưu users: {e}")
     
     def _hash_password(self, password: str) -> str:
-        """Hash password với SHA-256"""
-        return hashlib.sha256(password.encode('utf-8')).hexdigest()
+        """Salted PBKDF2-HMAC-SHA256"""
+        return hash_password(password)
     
     def _generate_user_id(self) -> str:
         """Tạo user ID ngẫu nhiên"""
@@ -143,10 +143,12 @@ class UserAuth:
             Dict với session token nếu thành công
         """
         username = username.lower().strip()
-        password_hash = self._hash_password(password)
         
         for user in self.users.values():
-            if user.username == username and user.password_hash == password_hash:
+            ok, needs_upgrade = verify_password(password, user.password_hash) if user.username == username else (False, False)
+            if ok:
+                if needs_upgrade:
+                    user.password_hash = self._hash_password(password)
                 # Cập nhật last login
                 user.last_login = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 self._save_users()

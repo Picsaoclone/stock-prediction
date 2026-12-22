@@ -27,7 +27,14 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Confidential scoring weights (never commit)
+# Confidential scoring weights and runtime audit logs (never commit)
 **/config/scoring_weights.json
 **/config/zone_weights.json
+**/logs/
 **/config/private_weights.json
+
+# Internship documents and downloaded market/news data (regenerate with research/fetch_*.py)
+stock_prediction_app/*.pdf
+stock_prediction_app/*.docx
+data/daily_live/
+data/news_history/

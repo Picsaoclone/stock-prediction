@@ -15,7 +15,7 @@ if sys.stdout and hasattr(sys.stdout, 'reconfigure'):
 
 import math
 
-from flask import Flask, render_template, jsonify, request, Response
+from flask import Flask, render_template, jsonify, request, Response, g
 from flask_cors import CORS
 from datetime import datetime, timedelta
 import os
@@ -96,7 +96,8 @@ from engines.news_impact_engine import aggregate_news_score
 from engines.sector_wave_engine import get_sector_wave
 from scoring.weight_calculator import calculate_final_score
 from scoring.private_weights import get_weights as _private_weights
-from scoring.private_weights import get_value as _private_value
+from scoring import unified_score
+from scoring import news_score
 
 # Backward compatibility
 GEMINI_AVAILABLE = CHATGPT_AVAILABLE
@@ -129,7 +130,31 @@ print(f"   ML Prediction: {'✅ Sẵn sàng' if SKLEARN_AVAILABLE else '⚠️ C
 print(f"   Fundamental Analysis: {'✅ Sẵn sàng' if FINANCE_AVAILABLE else '⚠️ vnstock Finance không khả dụng'}")
 
 app = Flask(__name__)
-CORS(app)
+
+# CORS: restrict to the configured front-end origins in production
+# (CORS_ORIGINS="https://app.example.com,https://admin.example.com"); "*" only for local dev.
+_cors_origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',') if o.strip()]
+CORS(app, origins=_cors_origins if _cors_origins != ['*'] else '*')
+
+# === Security layer: RBAC, rate limiting, audit log, security headers ===
+from security import (SecurityManager, ROLE_ANALYST, ROLE_ADMIN, VALID_ROLES,
+                      bearer_token, effective_role)
+
+
+def _resolve_user_for_token(token: str):
+    """Session token -> user record {id, username, role} (used by SecurityManager)."""
+    user_id = get_user_id_from_session(token)
+    if not user_id:
+        return None
+    user = db.get_user_by_id(user_id)
+    if not user:
+        return None
+    return {'id': user.get('id', user_id), 'username': user.get('username', ''),
+            'role': user.get('role')}
+
+
+security = SecurityManager(app, resolve_user=_resolve_user_for_token)
+require_role = security.require_role
 
 # Session storage - fallback cho local dev (production dùng MongoDB sessions trong db)
 sessions = {}
@@ -703,8 +728,8 @@ def analyze_stock(symbol: str):
                 print(f"Error getting current price: {e}")
                 current_price = 0
 
-        # === Tín hiệu MUA/GIỮ/BÁN thống nhất (News + Long-term + Flow
-        # + Supertrend + Sector Wave) - CÙNG công thức với "Khuyến Nghị Hôm
+        # === Tín hiệu MUA/GIỮ/BÁN thống nhất (5 module, trọng số bảo mật trong
+        # scoring.unified_score) - CÙNG công thức với "Khuyến Nghị Hôm
         # Nay" (_score_single_recommendation), để trang chi tiết không mâu thuẫn với
         # card khuyến nghị cho cùng 1 mã. ===
         unified = None
@@ -1039,8 +1064,15 @@ def get_user_id_from_session(session_token: str):
     if db_user_id:
         return db_user_id
     
-    # Fallback: memory sessions (cho local dev)
-    return sessions.get(session_token)
+    # Fallback: memory sessions (cho local dev) - có hạn dùng
+    entry = sessions.get(session_token)
+    if not entry:
+        return None
+    user_id, expires_at = entry
+    if time.time() > expires_at:
+        sessions.pop(session_token, None)
+        return None
+    return user_id
 
 
 def create_session(user_id: str) -> str:
@@ -1050,8 +1082,9 @@ def create_session(user_id: str) -> str:
     # Lưu vào database (cho multi-worker sync)
     db.create_session(user_id, token)
     
-    # Cũng lưu vào memory (fallback)
-    sessions[token] = user_id
+    # Cũng lưu vào memory (fallback), hết hạn sau SESSION_TTL_HOURS
+    ttl = float(os.environ.get('SESSION_TTL_HOURS', '24')) * 3600
+    sessions[token] = (user_id, time.time() + ttl)
     return token
 
 
@@ -1145,7 +1178,9 @@ def get_personalized_recommendations(user_id: str, prediction: dict, symbol: str
 def register():
     """Đăng ký tài khoản mới"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data.get('username'), str) or not isinstance(data.get('password'), str):
+            return jsonify({'success': False, 'message': 'Thiếu tên đăng nhập hoặc mật khẩu'}), 400
         result = db.create_user(
             username=data['username'],
             password=data['password'],
@@ -1156,8 +1191,10 @@ def register():
             # Tạo session token
             session_token = create_session(result['user_id'])
             result['session_token'] = session_token
+            result['role'] = effective_role({'username': result['username'], 'role': result.get('role')})
+            g.audit_action = 'register'
         
-        return jsonify(result)
+        return jsonify(result), (200 if result['success'] else 400)
     except Exception as e:
         print(f"Error registering: {e}")
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -1167,7 +1204,9 @@ def register():
 def login():
     """Đăng nhập"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data.get('username'), str) or not isinstance(data.get('password'), str):
+            return jsonify({'success': False, 'message': 'Thiếu tên đăng nhập hoặc mật khẩu'}), 400
         result = db.verify_user(
             username=data['username'],
             password=data['password']
@@ -1177,8 +1216,12 @@ def login():
             # Tạo session token
             session_token = create_session(result['user_id'])
             result['session_token'] = session_token
+            result['role'] = effective_role({'username': result['username'], 'role': result.get('role')})
+            g.audit_action = 'login'
+        else:
+            g.audit_action = 'login_failed'
         
-        return jsonify(result)
+        return jsonify(result), (200 if result['success'] else 401)
     except Exception as e:
         print(f"Error logging in: {e}")
         return jsonify({'success': False, 'message': str(e)}), 500
@@ -1188,9 +1231,10 @@ def login():
 def logout():
     """Đăng xuất"""
     try:
-        session_token = request.headers.get('Authorization', '').replace('Bearer ', '')
-        if session_token in sessions:
-            del sessions[session_token]
+        session_token = bearer_token(request)
+        sessions.pop(session_token, None)
+        db.delete_session(session_token)   # also revoke the persistent session
+        g.audit_action = 'logout'
         return jsonify({'success': True, 'message': 'Đã đăng xuất'})
     except Exception as e:
         print(f"Error logging out: {e}")
@@ -1211,7 +1255,8 @@ def validate_session():
                     'valid': True,
                     'user_id': user['id'],
                     'username': user['username'],
-                    'display_name': user['display_name']
+                    'display_name': user.get('display_name') or user['username'],
+                    'role': effective_role(user)
                 })
         
         return jsonify({'valid': False})
@@ -2128,8 +2173,9 @@ def get_market_overview():
 
 
 def _score_single_recommendation(sym, r):
-    """Tinh diem + khuyen nghi cho MOT ma, dung chung cong thuc News +
-    Long-term + Flow + Supertrend + Sector Wave cho toan he
+    """Tinh diem + khuyen nghi cho MOT ma, dung chung cong thuc 5 module
+    (News, Long-term, Flow, Supertrend, Sector Wave - trong so bao mat, nap tu
+    scoring.unified_score.load_weights()) cho toan he
     thong (Khuyen Nghi Hom Nay, /api/analyze, Portfolio) - mot nguon duy nhat
     cho y nghia MUA MANH/MUA/GIU/BAN/BAN MANH, tranh 2 cho hien thi 2 tin hieu
     khac nhau cho cung 1 ma.
@@ -2145,10 +2191,10 @@ def _score_single_recommendation(sym, r):
 
     st_result = r.get('_supertrend') or {}
     zone = st_result.get('zone')
-    supertrend_score = (float(st_result.get('confidence_score', 50)) - 50.0) * 1.6
+    supertrend_score = unified_score.supertrend_module_score(st_result.get('confidence_score', 50))
 
     sector_sig = r.get('_sector_wave') or {}
-    sector_score_norm = (float(sector_sig.get('sector_score', 50)) - 50.0) * 1.6
+    sector_score_norm = unified_score.sector_module_score(sector_sig.get('sector_score', 50))
 
     # Extra signals (optional, injected by callers)
     news_sig = (r.get('_news_signal') or {}) if isinstance(r, dict) else {}
@@ -2196,43 +2242,19 @@ def _score_single_recommendation(sym, r):
 
     flow_available = bool(flow_sig) and ('score' in flow_sig)
 
-    # New weighted model: NEWS is the highest weight, Supertrend is the primary
-    # technical signal, Sector Wave is a secondary momentum confirmation.
-    # Redistribute weights if modules are missing.
-    weights = dict(_private_weights('unified', ('news', 'long_term', 'flow', 'supertrend', 'sector_wave')))
-
+    # Weighted model (weights are confidential, loaded server-side by
+    # scoring.unified_score). Missing modules have their weight redistributed.
     parts = {
         'news': (news_score, news_available),
         'long_term': (lt_score, lt_available),
         'flow': (flow_score, flow_available),
         'supertrend': (supertrend_score, bool(st_result)),
-        'sector_wave': (sector_score_norm, bool(sector_sig)),
+        'sector_wave': (sector_score_norm, bool(sector_sig) and not sector_sig.get('insufficient_data')),
     }
     available_keys = [k for k, (_, available) in parts.items() if available]
     modules_count = len(available_keys)
-    w_sum = 0.0
-    for k, (_, available) in parts.items():
-        if available:
-            w_sum += float(weights.get(k, 0.0))
-    if w_sum <= 0:
-        combined_raw = float(supertrend_score)
-    else:
-        combined_raw = 0.0
-        for k, (val, available) in parts.items():
-            if not available:
-                continue
-            combined_raw += float(val) * float(weights.get(k, 0.0)) / w_sum
-    
-    if combined_raw >= 50:
-        combined_signal = 'MUA MẠNH'
-    elif combined_raw >= 20:
-        combined_signal = 'MUA'
-    elif combined_raw >= -20:
-        combined_signal = 'GIỮ'
-    elif combined_raw >= -50:
-        combined_signal = 'BÁN'
-    else:
-        combined_signal = 'BÁN MẠNH'
+    combined_raw, _effective_weights = unified_score.combine(parts)
+    combined_signal = unified_score.label(combined_raw)
     
     # --- CONFIDENCE: tính từ nhiều nguồn, không chỉ abs(combined_raw) ---
     # Base confidence từ Supertrend confidence_score (0-100) - thay cho tech confidence
@@ -2250,7 +2272,7 @@ def _score_single_recommendation(sym, r):
         1 if lt_sig else 0,
         1 if flow_sig else 0,
         1 if st_result else 0,
-        1 if sector_sig else 0,
+        1 if (sector_sig and not sector_sig.get('insufficient_data')) else 0,
     ])
     agreement_ratio = abs(agree_count) / max(n_modules, 1)  # 0.0 → 1.0
 
@@ -2804,7 +2826,7 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
                 industry_rel.append(a)
 
     match_mode = "direct" if rel else ("industry" if industry_rel else "")
-    industry_weight = _private_value('news_match', 'industry', 0.5)
+    industry_weight = news_score.INDUSTRY_MATCH_WEIGHT
 
     # Only score symbol-specific news. Market-wide headlines can be shown separately but should
     # not distort per-symbol combined_score.
@@ -2837,53 +2859,18 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
     base_mult = 1.0 if rel else industry_weight
 
     def _infer_direction_strength(article: dict) -> tuple[str, str, float]:
-        """Infer direction/strength for non-AI articles using simple keyword heuristics."""
-        try:
-            title = str(article.get('title') or '')
-            desc = str(article.get('short_description') or article.get('summary') or '')
-            text = f"{title} {desc}".lower()
-        except Exception:
-            text = ""
-
-        pos_kw = (
-            "tăng", "bứt phá", "kỷ lục", "tích cực", "khởi sắc", "phục hồi",
-            "cổ tức", "mua lại", "mở rộng", "được duyệt", "nâng hạng",
-            "lợi nhuận tăng", "doanh thu tăng", "thắng thầu",
+        """Keyword fallback for non-AI articles (lexicon in scoring.news_score)."""
+        return news_score.infer_direction_strength(
+            str(article.get('title') or ''),
+            str(article.get('short_description') or article.get('summary') or ''),
         )
-        neg_kw = (
-            "giảm", "lao dốc", "bán tháo", "tiêu cực", "suy giảm", "đình trệ",
-            "lỗ", "thua lỗ", "bị phạt", "điều tra", "rủi ro", "vỡ nợ",
-            "hủy", "hoãn", "cắt giảm", "hạ triển vọng",
-        )
-
-        pos = any(k in text for k in pos_kw)
-        neg = any(k in text for k in neg_kw)
-
-        if pos and neg:
-            direction = 'mixed'
-        elif pos:
-            direction = 'positive'
-        elif neg:
-            direction = 'negative'
-        else:
-            direction = 'neutral'
-
-        strength = 'low'
-        if any(k in text for k in ("kỷ lục", "bứt phá", "bán tháo", "lao dốc", "vỡ nợ")):
-            strength = 'high'
-        elif direction in ('positive', 'negative', 'mixed'):
-            strength = 'medium'
-
-        # Low confidence when no AI
-        conf = 0.35 if direction != 'neutral' else 0.20
-        return direction, strength, conf
 
     score_sum = 0.0
     short_sum = 0.0
     long_sum = 0.0
     top = []
 
-    for a in base[:60]:
+    for a in base[:news_score.MAX_ARTICLES]:
         direction = str(a.get('ai_direction') or '').strip() or None
         strength = str(a.get('ai_strength') or '').strip() or None
         conf = a.get('ai_confidence')
@@ -2901,19 +2888,6 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
             strength = str(strength or 'low')
             conf = float(conf if conf is not None else 0.35)
 
-        dir_w = 0.0
-        if direction == 'positive':
-            dir_w = 1.0
-        elif direction == 'negative':
-            dir_w = -1.0
-        elif direction == 'mixed':
-            dir_w = 0.3
-        elif direction == 'neutral':
-            dir_w = 0.0
-        else:
-            dir_w = 0.0
-
-        str_w = {'high': 1.0, 'medium': 0.6, 'low': 0.3}.get(strength, 0.3)
         pub = _parse_pub_dt(a)
         age_h = 48.0
         if pub is not None:
@@ -2921,9 +2895,7 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
                 age_h = max(0.0, (now - pub).total_seconds() / 3600.0)
             except Exception:
                 age_h = 48.0
-        decay = math.exp(-age_h / 72.0)
-
-        item = dir_w * str_w * max(0.2, float(conf or 0.35)) * decay * float(base_mult)
+        item = news_score.article_contribution(direction, strength, conf, age_h, base_mult)
 
         score_sum += item
         if age_h <= 72:
@@ -2941,14 +2913,10 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
                 'ai_horizon': str(a.get('ai_horizon') or ''),
             })
 
-    score = 80.0 * math.tanh(score_sum * 6.0)
-    short_score = 80.0 * math.tanh(short_sum * 7.0)
-    long_score = 80.0 * math.tanh(long_sum * 5.0)
-    label = 'TRUNG LẬP'
-    if score >= 25:
-        label = 'TÍCH CỰC'
-    elif score <= -25:
-        label = 'TIÊU CỰC'
+    score = news_score.squash(score_sum, 6.0)
+    short_score = news_score.squash(short_sum, 7.0)
+    long_score = news_score.squash(long_sum, 5.0)
+    label = news_score.label(score)
 
     return {
         'score': round(score, 1),
@@ -2969,45 +2937,16 @@ def _news_signal_for_symbol(symbol: str, market_articles: list) -> dict:
 
 
 def _long_term_signal(symbol: str) -> dict:
-    import math
+    """Long-term trend module (weekly bars, ~6 years) - formula in scoring.unified_score."""
     try:
         dfw = data_loader.get_stock_history(symbol, days=365 * 6, interval='1W')
         if dfw is None or len(dfw) < 40:
             return {}
         close = pd.to_numeric(dfw['close'], errors='coerce').dropna()
-        if len(close) < 40:
-            return {}
-        last = float(close.iloc[-1])
-        # Returns on multiple horizons to avoid score quantization.
-        first_6y = float(close.iloc[0])
-        first_4y = float(close.iloc[-208]) if len(close) >= 208 else first_6y
-        first_52w = float(close.iloc[-52]) if len(close) >= 52 else first_4y
-        ret_6y = (last / first_6y - 1.0) if first_6y > 0 else 0.0
-        ret_4y = (last / first_4y - 1.0) if first_4y > 0 else 0.0
-        ret_52w = (last / first_52w - 1.0) if first_52w > 0 else 0.0
-        sma10 = float(close.rolling(10).mean().iloc[-1])
-        sma30 = float(close.rolling(30).mean().iloc[-1])
-        # Trend intensity (continuous)
-        ma_gap = (sma10 / sma30 - 1.0) if sma30 else 0.0
-        score_raw = 0.0
-        score_raw += 0.45 * math.tanh(ret_4y * 1.2)
-        score_raw += 0.35 * math.tanh(ret_52w * 1.8)
-        score_raw += 0.20 * math.tanh(ma_gap * 10.0)
-        score = 80.0 * math.tanh(score_raw * 1.35)
-        label = 'ĐI NGANG'
-        if score >= 25:
-            label = 'TĂNG DÀI HẠN'
-        elif score <= -25:
-            label = 'GIẢM DÀI HẠN'
-
-        return {
-            'score': round(score, 1),
-            'label': label,
-            'years': 6,
-            'return_approx': round(ret_4y * 100, 1),
-            'ma': {'sma10': round(sma10, 2), 'sma30': round(sma30, 2)},
-            'interval': '1W',
-        }
+        result = unified_score.long_term_score(close.tolist())
+        if result:
+            result.update({'years': 6, 'interval': '1W'})
+        return result
     except Exception:
         return {}
 
@@ -3041,7 +2980,7 @@ def _flow_signal(symbol: str) -> dict:
 
 def get_unified_signal(symbol: str, df=None) -> dict:
     """Tín hiệu MUA/GIỮ/BÁN thống nhất cho MỘT mã - dùng CHUNG công thức
-    News + Long-term + Flow + Supertrend + Sector Wave
+    5 module (News, Long-term, Flow, Supertrend, Sector Wave; trong so bao mat)
     với "Khuyến Nghị Hôm Nay" (_score_single_recommendation), để /api/analyze
     và Portfolio không hiển thị tín hiệu khác với card khuyến nghị cho cùng 1 mã.
 
@@ -3337,44 +3276,11 @@ def _fast_recommendations(exchange: str) -> dict:
         return match_symbol(symbol, article)
 
     def _infer_direction_strength_fast(article: dict) -> tuple[str, str, float]:
-        try:
-            title = str(article.get('title') or '')
-            desc = str(article.get('short_description') or article.get('summary') or '')
-            text = f"{title} {desc}".lower()
-        except Exception:
-            text = ""
-
-        pos_kw = (
-            "tăng", "bứt phá", "kỷ lục", "tích cực", "khởi sắc", "phục hồi",
-            "cổ tức", "mua lại", "mở rộng", "được duyệt", "nâng hạng",
-            "lợi nhuận tăng", "doanh thu tăng", "thắng thầu",
+        """Keyword fallback for non-AI articles (lexicon in scoring.news_score)."""
+        return news_score.infer_direction_strength(
+            str(article.get('title') or ''),
+            str(article.get('short_description') or article.get('summary') or ''),
         )
-        neg_kw = (
-            "giảm", "lao dốc", "bán tháo", "tiêu cực", "suy giảm", "đình trệ",
-            "lỗ", "thua lỗ", "bị phạt", "điều tra", "rủi ro", "vỡ nợ",
-            "hủy", "hoãn", "cắt giảm", "hạ triển vọng",
-        )
-
-        pos = any(k in text for k in pos_kw)
-        neg = any(k in text for k in neg_kw)
-
-        if pos and neg:
-            direction = 'mixed'
-        elif pos:
-            direction = 'positive'
-        elif neg:
-            direction = 'negative'
-        else:
-            direction = 'neutral'
-
-        strength = 'low'
-        if any(k in text for k in ("kỷ lục", "bứt phá", "bán tháo", "lao dốc", "vỡ nợ")):
-            strength = 'high'
-        elif direction in ('positive', 'negative', 'mixed'):
-            strength = 'medium'
-
-        conf = 0.35 if direction != 'neutral' else 0.20
-        return direction, strength, conf
 
     def _news_signal_fast(symbol: str, articles: list) -> dict:
         import math
@@ -3432,7 +3338,7 @@ def _fast_recommendations(exchange: str) -> dict:
                     industry_rel.append(a)
 
         match_mode = "direct" if rel else ("industry" if industry_rel else "")
-        industry_weight = _private_value('news_match', 'industry', 0.5)
+        industry_weight = news_score.INDUSTRY_MATCH_WEIGHT
 
         if not rel and not industry_rel:
             market_top = []
@@ -3467,7 +3373,7 @@ def _fast_recommendations(exchange: str) -> dict:
         long_sum = 0.0
         top = []
 
-        for a in base[:60]:
+        for a in base[:news_score.MAX_ARTICLES]:
             direction = str(a.get('ai_direction') or '').strip() or None
             strength = str(a.get('ai_strength') or '').strip() or None
             conf = a.get('ai_confidence')
@@ -3485,19 +3391,6 @@ def _fast_recommendations(exchange: str) -> dict:
                 strength = str(strength or 'low')
                 conf = float(conf if conf is not None else 0.35)
 
-            dir_w = 0.0
-            if direction == 'positive':
-                dir_w = 1.0
-            elif direction == 'negative':
-                dir_w = -1.0
-            elif direction == 'mixed':
-                dir_w = 0.3
-            elif direction == 'neutral':
-                dir_w = 0.0
-            else:
-                dir_w = 0.0
-
-            str_w = {'high': 1.0, 'medium': 0.6, 'low': 0.3}.get(strength, 0.3)
             pub = _parse_pub_dt_fast(a)
             age_h = 48.0
             if pub is not None:
@@ -3505,9 +3398,7 @@ def _fast_recommendations(exchange: str) -> dict:
                     age_h = max(0.0, (now - pub).total_seconds() / 3600.0)
                 except Exception:
                     age_h = 48.0
-            decay = math.exp(-age_h / 72.0)
-
-            item = dir_w * str_w * max(0.2, float(conf or 0.35)) * decay * float(base_mult)
+            item = news_score.article_contribution(direction, strength, conf, age_h, base_mult)
 
             score_sum += item
             if age_h <= 72:
@@ -3525,14 +3416,10 @@ def _fast_recommendations(exchange: str) -> dict:
                     'ai_horizon': str(a.get('ai_horizon') or ''),
                 })
 
-        score = 80.0 * math.tanh(score_sum * 6.0)
-        short_score = 80.0 * math.tanh(short_sum * 7.0)
-        long_score = 80.0 * math.tanh(long_sum * 5.0)
-        label = 'TRUNG LẬP'
-        if score >= 25:
-            label = 'TÍCH CỰC'
-        elif score <= -25:
-            label = 'TIÊU CỰC'
+        score = news_score.squash(score_sum, 6.0)
+        short_score = news_score.squash(short_sum, 7.0)
+        long_score = news_score.squash(long_sum, 5.0)
+        label = news_score.label(score)
 
         return {
             'score': round(score, 1),
@@ -4915,10 +4802,12 @@ def full_analysis(symbol: str):
 
 
 @app.route('/api/set-openai-key', methods=['POST'])
+@require_role(ROLE_ADMIN)
 def set_openai_key():
-    """Cập nhật OpenAI API key (cho ChatGPT)"""
+    """Cập nhật OpenAI API key (cho ChatGPT) - chỉ admin"""
     try:
-        data = request.get_json()
+        g.audit_action = 'rotate_llm_key'
+        data = request.get_json(silent=True) or {}
         api_key = data.get('api_key', '').strip()
         
         if not api_key or not api_key.startswith('sk-'):
@@ -5179,6 +5068,20 @@ Viết bằng tiếng Việt, ngắn gọn, chuyên nghiệp. Không emoji."""
 _chatbot_conversations = {}  # session_token -> [messages]
 _CHATBOT_MAX_HISTORY = 10   # Keep last 10 messages for context
 
+# Document index of the chatbot (news archive, live news, knowledge base) – see rag.py
+from rag import IndexProvider, fallback_reply as rag_fallback_reply, format_sources as rag_format_sources
+_RAG_TOP_K = 4
+
+
+def _rag_live_articles():
+    from news_crawler import news_crawler
+    return news_crawler.get_finance_news(limit=40) or []
+
+
+_rag_provider = IndexProvider(
+    live_articles=_rag_live_articles if os.getenv('RAG_LIVE_NEWS', '1') == '1' else None,
+    ttl=float(os.getenv('RAG_REFRESH_SECONDS', '1800')))
+
 # Valid stock symbols set for reliable detection
 _VALID_SYMBOLS = set(StockDataLoader.TOP_STOCKS + StockDataLoader.VN30_SYMBOLS)
 
@@ -5283,26 +5186,42 @@ def _build_rag_context(symbols: list, session_token: str = None) -> str:
 @app.route('/api/chatbot/ask', methods=['POST'])
 def chatbot_ask():
     """
-    AI Chatbot RAG: Trả lời câu hỏi về chứng khoán với dữ liệu thực từ hệ thống.
+    AI Chatbot RAG: Trả lời câu hỏi về chứng khoán với dữ liệu thực từ hệ thống
+    và các nguồn truy xuất từ chỉ mục tài liệu (tin tức + knowledge base), có trích dẫn.
     Body: {"message": "Nên mua VCB không?", "history": [{"role":"user","content":"..."}]}
     """
-    if not CHATGPT_AVAILABLE or not sentiment_analyzer.client:
-        return jsonify({
-            'error': 'ChatGPT chưa sẵn sàng. Vui lòng thêm OPENAI_API_KEY vào .env',
-            'reply': 'Tôi cần API key ChatGPT để hoạt động. Vui lòng cấu hình OPENAI_API_KEY.'
-        }), 400
-    
     try:
-        data = request.get_json()
-        user_message = data.get('message', '').strip()
+        data = request.get_json(silent=True) or {}
+        user_message = (data.get('message') or '').strip()
         history = data.get('history', [])  # Frontend gửi lịch sử cuộc trò chuyện
-        
+
         if not user_message:
             return jsonify({'error': 'Tin nhắn trống'}), 400
-        
+
         if len(user_message) > 500:
             return jsonify({'error': 'Tin nhắn quá dài (tối đa 500 ký tự)'}), 400
-        
+
+        # Document retrieval (RAG): filtered by the caller's role and by time, with citations
+        security.current_identity()
+        detected_for_search = _detect_stock_symbols(user_message)
+        try:
+            rag_hits = _rag_provider.get().search(user_message, k=_RAG_TOP_K,
+                                                  symbols=detected_for_search, role=g.role)
+        except Exception as rag_error:
+            print(f"⚠️ RAG retrieval failed: {rag_error}")
+            rag_hits = []
+        rag_source_list = [h.as_dict() for h in rag_hits]
+
+        if not CHATGPT_AVAILABLE or not sentiment_analyzer.client:
+            # Deterministic fallback: no LLM, return the retrieved sources only
+            return jsonify({
+                'reply': rag_fallback_reply(rag_hits),
+                'sources': rag_source_list,
+                'fallback': True,
+                'stocks_mentioned': detected_for_search,
+                'timestamp': datetime.now().strftime('%H:%M')
+            })
+
         # Get session for portfolio context
         session_token = request.headers.get('Authorization', '').replace('Bearer ', '')
         
@@ -5338,7 +5257,10 @@ QUY TẮC:
 - Luôn kèm disclaimer: "Đây chỉ là tham khảo, không phải khuyên đầu tư chính thức"
 - Trả lời ngắn gọn, tối đa 250 từ. Dùng bullet points cho dễ đọc
 - Khi user hỏi về danh mục của họ, tham khảo [DANH MỤC USER] bên dưới
-{rag_context}"""
+- Khi dùng thông tin từ [NGUỒN THAM KHẢO], ghi số nguồn dạng [1], [2]; không bịa nguồn
+- Nếu dữ liệu và nguồn bên dưới không đủ để trả lời, nói rõ là chưa đủ thông tin
+{rag_context}
+{chr(10) + '[NGUỒN THAM KHẢO]:' + chr(10) + rag_format_sources(rag_hits) if rag_hits else ''}"""
         
         # Build messages array with conversation history
         messages = [{"role": "system", "content": system_prompt}]
@@ -5368,6 +5290,8 @@ QUY TẮC:
             'stocks_mentioned': detected_symbols,
             'has_data': bool(rag_context),
             'rag_sources': ['technical', 'fundamental', 'news', 'portfolio'] if rag_context else [],
+            'sources': rag_source_list,
+            'fallback': False,
             'model': sentiment_analyzer.model,
             'timestamp': datetime.now().strftime('%H:%M')
         })
@@ -5394,9 +5318,11 @@ QUY TẮC:
 # ==========================================
 
 @app.route('/api/backtest/<symbol>')
+@require_role(ROLE_ANALYST)
 def api_backtest(symbol):
-    """Chạy backtest cho một mã cổ phiếu"""
+    """Chạy backtest cho một mã cổ phiếu (analyst trở lên)"""
     try:
+        g.audit_action = 'run_backtest'
         symbol = symbol.upper()
         days = int(request.args.get('days', 365))
         use_ml = request.args.get('ml', '1') == '1'
@@ -5411,8 +5337,9 @@ def api_backtest(symbol):
         print(f"{'='*60}")
         
         # Lấy data
-        df = data_loader.get_stock_history(symbol, days=days + 50)
-        if df is None or len(df) < 80:
+        # +320 calendar days ~ 220 trading rows of warm-up for the 200-day ML window
+        df = data_loader.get_stock_history(symbol, days=days + 320)
+        if df is None or len(df) < 240:
             return jsonify({'error': f'Không đủ dữ liệu cho {symbol} ({len(df) if df is not None else 0} ngày)'}), 400
         
         if mode == 'multi':
@@ -5445,6 +5372,45 @@ def api_backtest(symbol):
         return jsonify({'error': str(e)}), 500
 
 
+# ==================== ADMIN (RBAC: admin only) ====================
+
+@app.route('/api/admin/audit-log')
+@require_role(ROLE_ADMIN)
+def admin_audit_log():
+    """Xem các bản ghi audit gần nhất (admin)"""
+    try:
+        limit = int(request.args.get('limit', 100))
+    except ValueError:
+        return jsonify({'success': False, 'error': 'invalid_limit'}), 400
+    g.audit_action = 'read_audit_log'
+    entries = security.audit.tail(limit)
+    return jsonify({'success': True, 'count': len(entries), 'entries': entries})
+
+
+@app.route('/api/admin/users')
+@require_role(ROLE_ADMIN)
+def admin_list_users():
+    """Danh sách tài khoản và role (admin)"""
+    g.audit_action = 'list_users'
+    users = db.list_users()
+    for u in users:
+        u['role'] = effective_role(u)
+    return jsonify({'success': True, 'users': users})
+
+
+@app.route('/api/admin/users/<username>/role', methods=['POST'])
+@require_role(ROLE_ADMIN)
+def admin_set_user_role(username: str):
+    """Gán role viewer / analyst / admin cho tài khoản (admin)"""
+    data = request.get_json(silent=True) or {}
+    role = str(data.get('role', '')).lower()
+    if role not in VALID_ROLES:
+        return jsonify({'success': False, 'error': 'invalid_role', 'valid_roles': list(VALID_ROLES)}), 400
+    g.audit_action = f'set_role:{username}:{role}'
+    result = db.set_user_role(username, role)
+    return jsonify(result), (200 if result.get('success') else 404)
+
+
 @app.route('/api/openapi.json')
 def openapi_spec():
     """OpenAPI specification generated from the registered Flask routes."""
@@ -5469,22 +5435,29 @@ def openapi_spec():
             'schema': {'type': 'string'},
         } for part in rule.arguments]
 
-        operations = {}
+        operations = paths.setdefault(openapi_path, {})
         for method in methods:
+            if method.lower() in operations:
+                continue  # duplicate registration: Flask dispatches to the first one
             view = app.view_functions.get(rule.endpoint)
             summary = (getattr(view, '__doc__', '') or rule.endpoint).strip().split('\n')[0]
-            operations[method.lower()] = {
+            required_role = getattr(view, 'required_role', None)
+            op = {
                 'summary': summary,
                 'parameters': parameters,
                 'responses': {
                     '200': {'description': 'Successful response'},
                     '400': {'description': 'Invalid request'},
                     '401': {'description': 'Authentication required'},
+                    '429': {'description': 'Rate limit exceeded'},
                     '500': {'description': 'Server error'},
                 },
             }
-
-        paths[openapi_path] = operations
+            if required_role:
+                op['security'] = [{'bearerAuth': []}]
+                op['x-required-role'] = required_role
+                op['responses']['403'] = {'description': f'Requires role {required_role}'}
+            operations[method.lower()] = op
 
     return jsonify({
         'openapi': '3.0.3',
@@ -5494,6 +5467,7 @@ def openapi_spec():
             'description': 'Market data, technical analysis, ML prediction, news, portfolio, chatbot and backtesting API.',
         },
         'servers': [{'url': '/'}],
+        'components': {'securitySchemes': {'bearerAuth': {'type': 'http', 'scheme': 'bearer'}}},
         'paths': dict(sorted(paths.items())),
     })
 
@@ -5522,6 +5496,7 @@ def api_docs():
     .method.post { background: #ffd166; } .method.put,.method.patch { background: #f4a261; } .method.delete { background: #ef767a; }
     .path { font-family: Consolas, monospace; color: #dce9fa; }
     .summary { margin-left: auto; color: #91a4bf; font-size: 13px; }
+    .role { border: 1px solid #f4a261; color: #f4a261; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 600; white-space: nowrap; }
     .details { display: none; border-top: 1px solid #263650; padding: 12px 14px; color: #b9c7da; }
     .endpoint.open .details { display: block; } code { background: #09101c; border-radius: 5px; padding: 2px 5px; }
   </style>
@@ -5549,7 +5524,7 @@ def api_docs():
           const div = document.createElement('div');
           div.className = 'endpoint';
           const params = (row.op.parameters || []).map(p => `<code>${p.name}</code> (${p.in}, required)`).join(', ') || 'None';
-          div.innerHTML = `<div class="endpoint-head"><span class="method ${row.method}">${row.method.toUpperCase()}</span><span class="path">${row.path}</span><span class="summary">${row.op.summary || ''}</span></div><div class="details"><b>Path parameters:</b> ${params}<br><b>Response:</b> JSON</div>`;
+          div.innerHTML = `<div class="endpoint-head"><span class="method ${row.method}">${row.method.toUpperCase()}</span><span class="path">${row.path}</span><span class="summary">${row.op.summary || ''}</span>${row.op['x-required-role'] ? `<span class="role">role: ${row.op['x-required-role']}</span>` : ''}</div><div class="details"><b>Path parameters:</b> ${params}<br><b>Required role:</b> ${row.op['x-required-role'] || 'public / session'}<br><b>Response:</b> JSON</div>`;
           div.querySelector('.endpoint-head').onclick = () => div.classList.toggle('open');
           list.appendChild(div);
         });

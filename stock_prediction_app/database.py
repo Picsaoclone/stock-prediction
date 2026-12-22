@@ -5,7 +5,11 @@ Tự động chọn storage dựa trên environment variables
 
 import os
 import json
-import hashlib
+import re
+import time
+
+from security import (hash_password, verify_password, validate_new_password,
+                      default_role, VALID_ROLES)
 import secrets
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -28,6 +32,8 @@ except ImportError:
 SUPABASE_URL = os.environ.get('SUPABASE_URL')
 SUPABASE_KEY = os.environ.get('SUPABASE_KEY')
 MONGODB_URI = os.environ.get('MONGODB_URI')
+
+SESSION_TTL_SECONDS = int(float(os.environ.get('SESSION_TTL_HOURS', '24')) * 3600)
 
 # Priority: MongoDB > Supabase > Local JSON
 USE_MONGODB = bool(MONGODB_URI)
@@ -151,10 +157,11 @@ class DatabaseManager:
         username = username.lower().strip()
         
         # Validate
-        if len(username) < 3:
-            return {'success': False, 'message': 'Tên đăng nhập phải có ít nhất 3 ký tự'}
-        if len(password) < 4:
-            return {'success': False, 'message': 'Mật khẩu phải có ít nhất 4 ký tự'}
+        if not re.fullmatch(r'[a-z0-9_.]{3,32}', username):
+            return {'success': False, 'message': 'Tên đăng nhập 3-32 ký tự, chỉ gồm chữ, số, "_" hoặc "."'}
+        password_error = validate_new_password(password)
+        if password_error:
+            return {'success': False, 'message': password_error}
         
         # MongoDB
         if self.use_mongodb and self.mongo_adapter:
@@ -175,13 +182,14 @@ class DatabaseManager:
         
         # Create user
         user_id = secrets.token_hex(8)
-        password_hash = hashlib.sha256(password.encode()).hexdigest()
+        password_hash = hash_password(password)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         
         user_data = {
             'id': user_id,
             'username': username,
             'password_hash': password_hash,
+            'role': default_role(),
             'display_name': display_name or username,
             'created_at': now,
             'last_login': now
@@ -221,19 +229,20 @@ class DatabaseManager:
                 }
             return result
         
-        password_hash = hashlib.sha256(password.encode()).hexdigest()
-        
         user = self._get_user_by_username(username)
-        
-        if not user or user['password_hash'] != password_hash:
+        ok, needs_upgrade = verify_password(password, (user or {}).get('password_hash', ''))
+        if not user or not ok:
             return {'success': False, 'message': 'Tên đăng nhập hoặc mật khẩu không đúng'}
         
-        # Update last login
+        # Update last login (+ transparently upgrade legacy SHA-256 hashes)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        update = {'last_login': now}
+        if needs_upgrade:
+            update['password_hash'] = hash_password(password)
         if self.use_supabase:
-            self.supabase.table('users').update({'last_login': now}).eq('id', user['id']).execute()
+            self.supabase.table('users').update(update).eq('id', user['id']).execute()
         else:
-            self.users[user['id']]['last_login'] = now
+            self.users[user['id']].update(update)
             self._save_json(self.users_file, self.users)
         
         return {
@@ -241,7 +250,8 @@ class DatabaseManager:
             'message': f'Chào mừng {user["display_name"]}!',
             'user_id': user['id'],
             'username': user['username'],
-            'display_name': user['display_name']
+            'display_name': user['display_name'],
+            'role': user.get('role') or default_role()
         }
     
     def _get_user_by_username(self, username: str) -> Optional[Dict]:
@@ -267,9 +277,12 @@ class DatabaseManager:
         """Tìm user theo ID"""
         if self.use_mongodb and self.mongo_adapter:
             try:
-                user = self.mongo_adapter.db['users'].find_one({'_id': user_id})
-                return user
-            except:
+                user = self.mongo_adapter.get_user(user_id)
+                if not user:
+                    return None
+                return {'id': user['user_id'], 'username': user['username'],
+                        'display_name': user['username'], 'role': user.get('role')}
+            except Exception:
                 return None
         if self.use_supabase:
             try:
@@ -422,10 +435,10 @@ class DatabaseManager:
         if self.use_mongodb and self.mongo_adapter is not None:
             return self.mongo_adapter.create_session(user_id, token)
         
-        # Fallback: lưu vào memory (không tốt cho multi-worker)
+        # Fallback: lưu vào memory (không tốt cho multi-worker), có hạn dùng
         if not hasattr(self, '_sessions'):
             self._sessions = {}
-        self._sessions[token] = user_id
+        self._sessions[token] = (user_id, time.time() + SESSION_TTL_SECONDS)
         return True
     
     def get_session(self, token: str) -> Optional[str]:
@@ -437,9 +450,16 @@ class DatabaseManager:
         if self.use_mongodb and self.mongo_adapter is not None:
             return self.mongo_adapter.get_session(token)
         
-        # Fallback: memory
+        # Fallback: memory (hết hạn sau SESSION_TTL_HOURS)
         if hasattr(self, '_sessions'):
-            return self._sessions.get(token)
+            entry = self._sessions.get(token)
+            if not entry:
+                return None
+            user_id, expires_at = entry
+            if time.time() > expires_at:
+                self._sessions.pop(token, None)
+                return None
+            return user_id
         return None
     
     def delete_session(self, token: str) -> bool:
@@ -453,6 +473,46 @@ class DatabaseManager:
             del self._sessions[token]
             return True
         return False
+
+    # ==================
+    # ROLE MANAGEMENT (RBAC)
+    # ==================
+
+    def set_user_role(self, username: str, role: str) -> Dict:
+        """Gán role (viewer/analyst/admin) cho một tài khoản."""
+        username = (username or '').lower().strip()
+        if role not in VALID_ROLES:
+            return {'success': False, 'message': f'Role không hợp lệ: {role}'}
+        if self.use_mongodb and self.mongo_adapter:
+            ok = self.mongo_adapter.set_user_role(username, role)
+        elif self.use_supabase:
+            try:
+                res = self.supabase.table('users').update({'role': role}).eq('username', username).execute()
+                ok = bool(res.data)
+            except Exception:
+                ok = False
+        else:
+            user = self._get_user_by_username(username)
+            ok = bool(user)
+            if ok:
+                self.users[user['id']]['role'] = role
+                self._save_json(self.users_file, self.users)
+        if not ok:
+            return {'success': False, 'message': f'Không tìm thấy tài khoản {username}'}
+        return {'success': True, 'username': username, 'role': role}
+
+    def list_users(self) -> List[Dict]:
+        """Danh sách tài khoản (không bao gồm password hash)."""
+        if self.use_mongodb and self.mongo_adapter:
+            return self.mongo_adapter.list_users()
+        if self.use_supabase:
+            try:
+                res = self.supabase.table('users').select('id,username,role,created_at').execute()
+                return res.data or []
+            except Exception:
+                return []
+        return [{'id': u['id'], 'username': u['username'], 'role': u.get('role') or default_role(),
+                 'created_at': u.get('created_at', '')} for u in self.users.values()]
 
 
 # Singleton instance

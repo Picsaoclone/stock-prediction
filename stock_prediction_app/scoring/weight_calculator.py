@@ -85,7 +85,7 @@ def score_news(news_result: dict) -> int:
 def score_sector(sector_result: dict) -> int:
     """Điểm Sector Wave 0-100 (đã tính sẵn trong engines/sector_wave_engine.py).
     Mặc định trung lập 50 khi không có dữ liệu."""
-    if not sector_result:
+    if not sector_result or sector_result.get('insufficient_data'):
         return 50
     return int(round(sector_result.get('sector_score', 50)))
 

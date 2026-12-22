@@ -8,8 +8,13 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, Optional, Tuple
+import os
 import warnings
 warnings.filterwarnings('ignore')
+
+# Small training sets (~150-200 rows): thread-pool start-up dominates fit time, so
+# the default is single-threaded. Override with ML_N_JOBS for large retraining jobs.
+ML_N_JOBS = int(os.environ.get('ML_N_JOBS', '1'))
 
 try:
     from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
@@ -175,22 +180,29 @@ class MLPredictor:
         - 1 (MUA): Giá tăng > buy_threshold% trong forward_days ngày
         - -1 (BÁN): Giá giảm > sell_threshold% 
         - 0 (GIỮ): Giá dao động trong khoảng
+        - NaN: forward return chưa biết (forward_days dòng cuối) -> bị loại khỏi
+          tập train (purging), KHÔNG gán mặc định GIỮ như phiên bản cũ.
         """
         future_return = df['close'].pct_change(forward_days).shift(-forward_days) * 100
         
-        labels = pd.Series(0, index=df.index)  # Default: GIỮ
+        labels = pd.Series(0.0, index=df.index)  # GIỮ
         labels[future_return > buy_threshold] = 1   # MUA
         labels[future_return < sell_threshold] = -1  # BÁN
+        labels[future_return.isna()] = np.nan        # purge: nhãn chưa quan sát được
         
         return labels
     
-    def train(self, df: pd.DataFrame, symbol: str) -> Dict:
+    def train(self, df: pd.DataFrame, symbol: str, embargo_days: int = 0,
+              forward_days: int = 5) -> Dict:
         """
         Train ML model cho một mã cổ phiếu
         
         Args:
             df: DataFrame với columns [time, open, high, low, close, volume]
             symbol: Mã cổ phiếu
+            embargo_days: số dòng có nhãn cuối cùng bị bỏ thêm (khoảng embargo
+                giữa dữ liệu train và thời điểm dự đoán, theo López de Prado)
+            forward_days: tầm dự báo của nhãn (ngày)
             
         Returns:
             Dict với training metrics
@@ -204,29 +216,35 @@ class MLPredictor:
         try:
             # Create features & labels
             features = self._create_features(df)
-            labels = self._create_labels(df)
+            labels = self._create_labels(df, forward_days=forward_days)
             
-            # Drop NaN rows
+            # Drop NaN rows (feature warm-up + purged labels)
             valid_mask = features.notna().all(axis=1) & labels.notna()
             features = features[valid_mask]
-            labels = labels[valid_mask]
+            labels = labels[valid_mask].astype(int)
+            
+            # Embargo: bỏ thêm embargo_days mẫu cuối để train không "chạm" vào
+            # giai đoạn ngay trước thời điểm dự đoán.
+            if embargo_days > 0 and len(features) > embargo_days:
+                features = features.iloc[:-embargo_days]
+                labels = labels.iloc[:-embargo_days]
             
             if len(features) < 50:
-                return {'error': 'Không đủ dữ liệu sau khi xử lý', 'accuracy': 0}
+                return {'error': f'Không đủ dữ liệu sau khi xử lý ({len(features)} < 50 mẫu)',
+                        'accuracy': 0, 'n_samples': int(len(features))}
             
             self.feature_names = features.columns.tolist()
             
-            # Scale features
-            scaler = StandardScaler()
-            X = scaler.fit_transform(features)
+            X_raw = features.values
             y = labels.values
             
-            # Time Series Split (k=3 for limited data)
+            # Time Series Split (k=3 for limited data), gap = forward_days để
+            # nhãn của fold train không chồng lấn fold test.
             n_splits = min(3, len(features) // 30)
             if n_splits < 2:
                 n_splits = 2
             
-            tscv = TimeSeriesSplit(n_splits=n_splits)
+            tscv = TimeSeriesSplit(n_splits=n_splits, gap=forward_days)
             
             # Train Random Forest
             rf = RandomForestClassifier(
@@ -236,7 +254,7 @@ class MLPredictor:
                 min_samples_leaf=5,
                 random_state=42,
                 class_weight='balanced',
-                n_jobs=-1
+                n_jobs=ML_N_JOBS
             )
             
             # Train Gradient Boosting
@@ -248,17 +266,21 @@ class MLPredictor:
                 random_state=42
             )
             
-            # Cross-validation scores
+            # Cross-validation scores: scaler fit CHỈ trên fold train
             cv_scores = []
-            for train_idx, test_idx in tscv.split(X):
-                X_train, X_test = X[train_idx], X[test_idx]
+            for train_idx, test_idx in tscv.split(X_raw):
+                fold_scaler = StandardScaler().fit(X_raw[train_idx])
+                X_train = fold_scaler.transform(X_raw[train_idx])
+                X_test = fold_scaler.transform(X_raw[test_idx])
                 y_train, y_test = y[train_idx], y[test_idx]
-                
+                if len(np.unique(y_train)) < 2:
+                    continue
                 rf.fit(X_train, y_train)
-                score = rf.score(X_test, y_test)
-                cv_scores.append(score)
+                cv_scores.append(rf.score(X_test, y_test))
             
-            # Final training on all data
+            # Final training on all (purged) training data
+            scaler = StandardScaler()
+            X = scaler.fit_transform(X_raw)
             rf.fit(X, y)
             gb.fit(X, y)
             
@@ -278,7 +300,7 @@ class MLPredictor:
                 key=lambda x: x[1], reverse=True
             )[:10]
             
-            avg_cv_score = np.mean(cv_scores) * 100
+            avg_cv_score = float(np.mean(cv_scores)) * 100 if cv_scores else 0.0
             
             # Class distribution
             unique, counts = np.unique(y, return_counts=True)

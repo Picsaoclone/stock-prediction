@@ -1,0 +1,104 @@
+{
+  "rule": {
+    "start": "2025-05-22",
+    "min_value_bn": 50.0,
+    "size": 15,
+    "include": "NVL,DGC,LPB"
+  },
+  "candidates_with_history": 1383,
+  "liquid_candidates": 65,
+  "universe": [
+    "NVL",
+    "DGC",
+    "LPB",
+    "VGI",
+    "YEG",
+    "HVN",
+    "VTP",
+    "CSV",
+    "CMG",
+    "TCH",
+    "BCG",
+    "ORS",
+    "CEO",
+    "CTR",
+    "MBS"
+  ],
+  "stocks": [
+    {
+      "symbol": "NVL",
+      "value_bn": 122.1,
+      "volatility_pct": 38.7
+    },
+    {
+      "symbol": "DGC",
+      "value_bn": 166.9,
+      "volatility_pct": 29.8
+    },
+    {
+      "symbol": "LPB",
+      "value_bn": 96.8,
+      "volatility_pct": 29.5
+    },
+    {
+      "symbol": "VGI",
+      "value_bn": 64.3,
+      "volatility_pct": 52.9
+    },
+    {
+      "symbol": "YEG",
+      "value_bn": 51.9,
+      "volatility_pct": 52.2
+    },
+    {
+      "symbol": "HVN",
+      "value_bn": 57.8,
+      "volatility_pct": 49.8
+    },
+    {
+      "symbol": "VTP",
+      "value_bn": 104.7,
+      "volatility_pct": 47.2
+    },
+    {
+      "symbol": "CSV",
+      "value_bn": 72.7,
+      "volatility_pct": 45.4
+    },
+    {
+      "symbol": "CMG",
+      "value_bn": 53.0,
+      "volatility_pct": 40.6
+    },
+    {
+      "symbol": "TCH",
+      "value_bn": 86.7,
+      "volatility_pct": 40.3
+    },
+    {
+      "symbol": "BCG",
+      "value_bn": 51.5,
+      "volatility_pct": 40.3
+    },
+    {
+      "symbol": "ORS",
+      "value_bn": 91.6,
+      "volatility_pct": 39.6
+    },
+    {
+      "symbol": "CEO",
+      "value_bn": 69.2,
+      "volatility_pct": 39.5
+    },
+    {
+      "symbol": "CTR",
+      "value_bn": 89.7,
+      "volatility_pct": 39.4
+    },
+    {
+      "symbol": "MBS",
+      "value_bn": 85.1,
+      "volatility_pct": 39.3
+    }
+  ]
+}

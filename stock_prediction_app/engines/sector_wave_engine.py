@@ -159,10 +159,14 @@ def _compute_sector_score(sector_name: str, stock_list: list) -> dict:
     snapshots = [s for s in (_stock_snapshot(sym) for sym in stock_list) if s]
 
     if not snapshots:
+        # No member data (e.g. a symbol outside the sector map). Mark the module as
+        # unavailable so the unified score redistributes its weight, instead of
+        # casting a strongly bearish vote (score 0 -> -80 on the module scale).
         return {
             'sector_name': sector_name,
-            'sector_score': 0,
-            'wave_status': 'WEAK',
+            'sector_score': 50,
+            'insufficient_data': True,
+            'wave_status': 'N/A',
             'green_ratio': 0.0,
             'momentum_5d': 0.0,
             'momentum_20d': 0.0,

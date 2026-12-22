@@ -8444,12 +8444,21 @@ Khi có tin mới, tôi sẽ báo:
 
         try {
             const url = `${API_BASE}/api/backtest/${symbol}?days=${days}&capital=${capital}&mode=multi`;
-            const res = await fetch(url, { signal: AbortSignal.timeout(300000) });
+            const res = await fetch(url, { headers: getAuthHeaders(), signal: AbortSignal.timeout(300000) });
             const data = await res.json();
 
             document.getElementById('btLoading').style.display = 'none';
             document.getElementById('btRunBtn').disabled = false;
             document.getElementById('btRunBtn').textContent = '▶ Chạy';
+
+            if (res.status === 401 || res.status === 403 || res.status === 429) {
+                const msg = res.status === 401 ? 'Vui lòng đăng nhập để chạy backtest.'
+                    : res.status === 403 ? 'Backtest chỉ dành cho tài khoản analyst/admin. Liên hệ quản trị viên để được cấp quyền.'
+                    : `Bạn đã chạy quá nhiều backtest, thử lại sau ${data.retry_after || 60} giây.`;
+                document.getElementById('btResult').style.display = 'block';
+                document.getElementById('btResult').innerHTML = `<div style="text-align:center; padding:1rem; color:#f59e0b;">🔒 ${msg}</div>`;
+                return;
+            }
 
             if (data.error) {
                 document.getElementById('btResult').style.display = 'block';

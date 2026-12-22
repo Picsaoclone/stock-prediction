@@ -90,12 +90,14 @@ def _fallback_industry_by_symbol(symbol: str) -> str:
     symbol = (symbol or "").upper().strip()
     if not symbol:
         return ""
-    banks = {"VCB", "BID", "CTG", "TCB", "MBB", "ACB", "VPB", "HDB", "STB", "TPB", "VIB", "LPB", "MSB", "OCB", "EIB"}
+    banks = {"VCB", "BID", "CTG", "TCB", "MBB", "ACB", "VPB", "HDB", "STB", "TPB", "VIB", "LPB", "MSB", "OCB", "EIB", "SHB"}
     real_estate = {"VIC", "VHM", "VRE", "NVL", "KDH", "DXG", "NLG", "HDG", "DIG", "PDR"}
     steel = {"HPG", "HSG", "NKG", "TLH"}
-    securities = {"SSI", "VND", "HCM", "VCI", "SHS"}
+    securities = {"SSI", "VND", "HCM", "VCI", "SHS", "VIX"}
     tech = {"FPT", "CMG", "VGI"}
-    energy = {"GAS", "PLX", "PVD", "PVS", "POW", "PC1"}
+    # Dầu khí tách riêng khỏi Điện - Năng lượng để khớp SECTOR_LIST (trước đây nhóm Dầu khí luôn rỗng).
+    oil_gas = {"GAS", "PLX", "PVD", "PVS", "BSR"}
+    energy = {"POW", "PC1", "GEX", "REE"}
     retail = {"MWG", "PNJ", "FRT", "DGW"}
     if symbol in banks:
         return "Ngân hàng"
@@ -107,6 +109,8 @@ def _fallback_industry_by_symbol(symbol: str) -> str:
         return "Chứng khoán"
     if symbol in tech:
         return "Công nghệ"
+    if symbol in oil_gas:
+        return "Dầu khí"
     if symbol in energy:
         return "Điện - Năng lượng"
     if symbol in retail:

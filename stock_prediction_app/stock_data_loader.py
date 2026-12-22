@@ -59,7 +59,7 @@ class StockDataLoader:
     # Top stocks được quan tâm nhất (mở rộng)
     TOP_STOCKS = [
         # Ngân hàng
-        'VCB', 'BID', 'CTG', 'TCB', 'MBB', 'ACB', 'VPB', 'HDB', 'STB', 'TPB', 'VIB', 'LPB', 'MSB', 'OCB', 'EIB',
+        'VCB', 'BID', 'CTG', 'TCB', 'MBB', 'ACB', 'VPB', 'HDB', 'STB', 'TPB', 'VIB', 'LPB', 'MSB', 'OCB', 'EIB', 'SHB',
         # Bất động sản
         'VIC', 'VHM', 'VRE', 'NVL', 'KDH', 'DXG', 'NLG', 'HDG', 'DIG', 'PDR',
         # Thép & Xây dựng  
@@ -69,11 +69,11 @@ class StockDataLoader:
         # Công nghệ
         'FPT', 'CMG', 'VGI',
         # Năng lượng & Dầu khí
-        'GAS', 'PLX', 'PVD', 'PVS', 'POW', 'GEX', 'REE', 'PC1',
+        'GAS', 'PLX', 'PVD', 'PVS', 'BSR', 'POW', 'GEX', 'REE', 'PC1',
         # Hóa chất
         'DGC', 'DPM', 'DCM', 'CSV',
         # Chứng khoán
-        'SSI', 'VND', 'HCM', 'VCI', 'SHS',
+        'SSI', 'VND', 'HCM', 'VCI', 'SHS', 'VIX',
         # Khác
         'GMD', 'VTP', 'VJC', 'HVN', 'ACV'
     ]

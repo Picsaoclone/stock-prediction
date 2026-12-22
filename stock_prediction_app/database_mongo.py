@@ -7,7 +7,8 @@ from pymongo import MongoClient
 from datetime import datetime
 from typing import Optional, List, Dict
 import os
-import hashlib
+
+from security import hash_password, verify_password, default_role, VALID_ROLES
 
 
 class MongoDBAdapter:
@@ -22,11 +23,14 @@ class MongoDBAdapter:
             try:
                 # Fix SSL issues on some platforms
                 import ssl
+                # Certificate validation stays ON unless explicitly disabled for a
+                # broken local CA store (MONGODB_TLS_ALLOW_INVALID=1, dev only).
+                allow_invalid = str(os.environ.get('MONGODB_TLS_ALLOW_INVALID', '0')).lower() in {'1', 'true', 'yes'}
                 self.client = MongoClient(
-                    self.uri, 
+                    self.uri,
                     serverSelectionTimeoutMS=5000,
                     tls=True,
-                    tlsAllowInvalidCertificates=True
+                    tlsAllowInvalidCertificates=allow_invalid
                 )
                 self.db = self.client.stock_prediction
                 # Test connection
@@ -40,8 +44,8 @@ class MongoDBAdapter:
             print("⚠️ MONGODB_URI chưa được cấu hình")
     
     def _hash_password(self, password: str) -> str:
-        """Hash password với SHA-256"""
-        return hashlib.sha256(password.encode()).hexdigest()
+        """Salted PBKDF2-HMAC-SHA256 (xem security.hash_password)."""
+        return hash_password(password)
     
     # ==================== USER MANAGEMENT ====================
     
@@ -62,6 +66,7 @@ class MongoDBAdapter:
                 'username': username,
                 'password_hash': self._hash_password(password),
                 'email': email,
+                'role': default_role(),
                 'created_at': datetime.now(),
                 'last_login': None
             }
@@ -78,24 +83,22 @@ class MongoDBAdapter:
             return {'success': False, 'message': 'Database không khả dụng'}
         
         try:
-            user = self.db.users.find_one({
-                'username': username,
-                'password_hash': self._hash_password(password)
-            })
-            
-            if not user:
+            user = self.db.users.find_one({'username': username})
+            ok, needs_upgrade = verify_password(password, (user or {}).get('password_hash', ''))
+            if not user or not ok:
                 return {'success': False, 'message': 'Sai tên đăng nhập hoặc mật khẩu'}
-            
-            # Cập nhật last_login
-            self.db.users.update_one(
-                {'_id': user['_id']},
-                {'$set': {'last_login': datetime.now()}}
-            )
-            
+
+            update = {'last_login': datetime.now()}
+            if needs_upgrade:
+                # Legacy unsalted SHA-256 -> PBKDF2 on first successful login
+                update['password_hash'] = self._hash_password(password)
+            self.db.users.update_one({'_id': user['_id']}, {'$set': update})
+
             return {
                 'success': True,
                 'user_id': user['user_id'],
                 'username': user['username'],
+                'role': user.get('role') or default_role(),
                 'message': 'Đăng nhập thành công'
             }
             
@@ -113,9 +116,23 @@ class MongoDBAdapter:
                 'user_id': user['user_id'],
                 'username': user['username'],
                 'email': user.get('email', ''),
+                'role': user.get('role') or default_role(),
                 'created_at': user.get('created_at')
             }
         return None
+
+    def set_user_role(self, username: str, role: str) -> bool:
+        if self.db is None or role not in VALID_ROLES:
+            return False
+        result = self.db.users.update_one({'username': username}, {'$set': {'role': role}})
+        return result.matched_count > 0
+
+    def list_users(self) -> List[dict]:
+        if self.db is None:
+            return []
+        return [{'id': u['user_id'], 'username': u['username'], 'role': u.get('role') or default_role(),
+                 'created_at': str(u.get('created_at') or '')}
+                for u in self.db.users.find({}, {'password_hash': 0})]
     
     # ==================== PORTFOLIO MANAGEMENT ====================
     

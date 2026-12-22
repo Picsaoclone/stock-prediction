@@ -1,0 +1,8 @@
+{
+  "_comment": "Neutral development weights. Production weights are confidential: set UNIFIED_SCORE_WEIGHTS or create config/scoring_weights.json on the server (git-ignored).",
+  "news": 0.2,
+  "long_term": 0.2,
+  "flow": 0.2,
+  "supertrend": 0.2,
+  "sector_wave": 0.2
+}

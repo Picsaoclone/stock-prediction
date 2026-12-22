@@ -11,7 +11,20 @@ Cải tiến:
   - Commission cả 2 phía trong PnL
   - Cooldown sau khi bán (tránh whipsaw)
   - Metrics: Sortino, Calmar, Max Consecutive Losses, Avg Holding Period
+
+Giao thức đánh giá (v3):
+  - Tín hiệu tính tại giá đóng cửa ngày i bằng dữ liệu <= i; lệnh khớp tại giá
+    đóng cửa ngày i (same-close fill, giả định đơn giản hoá được nêu trong báo cáo).
+  - Stop-loss/take-profit kiểm tra bằng low/high trong ngày, khớp đúng mức giá SL/TP.
+  - ML: train trên cửa sổ train_window (mặc định 200 phiên), nhãn 5 ngày bị purge
+    ở cuối cửa sổ + embargo_days mẫu, retrain mỗi ml_retrain_every phiên.
+  - Lỗi train ML được đếm và trả về trong 'ml_diagnostics' (không nuốt im lặng).
+  - signal_provider: callable(window_df, i) -> action, cho phép backtest bất kỳ bộ
+    tín hiệu nào (vd. điểm khuyến nghị thống nhất) với CÙNG một engine khớp lệnh.
 """
+import logging
+
+logger = logging.getLogger(__name__)
 
 import pandas as pd
 import numpy as np
@@ -49,7 +62,7 @@ class BacktestEngine:
     def run(self, df: pd.DataFrame, symbol: str,
             initial_capital: float = 100_000_000,
             commission_pct: float = 0.15,
-            train_window: int = 60,
+            train_window: int = 200,
             min_data_for_ta: int = 50,
             use_ml: bool = True,
             use_ta: bool = True,
@@ -57,7 +70,12 @@ class BacktestEngine:
             take_profit_pct: float = 5.0,
             trailing_stop_pct: float = 0.0,
             cooldown_days: int = 2,
-            ml_retrain_every: int = 5) -> Dict:
+            ml_retrain_every: int = 5,
+            embargo_days: int = 5,
+            signal_provider=None,
+            min_hold_days: int = 0,
+            trailing_atr_mult: float = 0.0,
+            atr_period: int = 14) -> Dict:
         """
         Chạy backtest walk-forward.
 
@@ -75,6 +93,15 @@ class BacktestEngine:
             trailing_stop_pct: % trailing stop (0 = tắt)
             cooldown_days    : Số ngày chờ sau khi bán
             ml_retrain_every : Retrain ML mỗi N ngày
+            embargo_days     : Số mẫu có nhãn bị bỏ thêm ở cuối cửa sổ train
+            signal_provider  : callable(window_df, i) -> action ('MUA MẠNH'/'MUA'/
+                               'GIỮ'/'BÁN'/'BÁN MẠNH'); nếu có thì bỏ qua TA/ML nội bộ
+            min_hold_days    : Số phiên tối thiểu giữ vị thế trước khi được bán (T+ settlement,
+                               0 = tắt). Lệnh dừng chạm trong thời gian khóa được khớp ở phiên
+                               đầu tiên được phép bán, tại min(giá dừng, giá mở cửa).
+            trailing_atr_mult: Trailing stop theo ATR (chandelier): đỉnh cao nhất từ lúc mua
+                               - k x ATR(atr_period) của phiên trước (0 = tắt)
+            atr_period       : Số phiên tính ATR (SMA của True Range)
 
         Returns:
             Dict kết quả backtest
@@ -103,10 +130,24 @@ class BacktestEngine:
         entry_commission = 0.0
         peak_price = 0.0      # for trailing stop
         days_since_sell = 999  # cooldown counter
+        entry_idx = -1         # bar index of the open position's entry (min-hold rule)
+
+        atr_series = None
+        if trailing_atr_mult > 0:
+            prev_close = df['close'].shift(1)
+            tr = pd.concat([df['high'] - df['low'], (df['high'] - prev_close).abs(),
+                            (df['low'] - prev_close).abs()], axis=1).max(axis=1)
+            atr_series = tr.rolling(atr_period).mean()
 
         start_idx = max(train_window, min_data_for_ta)
 
+        if signal_provider is not None:
+            use_ta = use_ml = False
         ml_predictor_bt = MLPredictor() if (SKLEARN_AVAILABLE and use_ml) else None
+        ml_train_attempts = 0
+        ml_train_failures = 0
+        ml_last_error = None
+        ml_train_samples = []
         ml_trained_at = -999   # last bar index where ML was trained
         last_ml_signal_val = 0
         last_ml_confidence = 0
@@ -144,12 +185,19 @@ class BacktestEngine:
             if ml_predictor_bt and len(window_df) >= train_window:
                 need_retrain = (i - ml_trained_at) >= ml_retrain_every
                 if need_retrain:
+                    ml_train_attempts += 1
                     try:
                         train_df = window_df.iloc[:-1].copy()
-                        ml_predictor_bt.train(train_df, symbol)
+                        train_res = ml_predictor_bt.train(train_df, symbol, embargo_days=embargo_days)
+                        if 'error' in train_res:
+                            raise RuntimeError(train_res['error'])
+                        ml_train_samples.append(train_res.get('n_samples', 0))
                         ml_trained_at = i
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        ml_train_failures += 1
+                        ml_last_error = str(e)
+                        if ml_train_failures == 1:
+                            logger.warning("ML training failed for %s at %s: %s", symbol, current_date, e)
                 try:
                     ml_pred = ml_predictor_bt.predict(window_df, symbol)
                     if ml_pred:
@@ -162,7 +210,9 @@ class BacktestEngine:
                     pass
 
             # ---- Combined Score ----
-            if use_ta and use_ml and ml_predictor_bt:
+            if signal_provider is not None:
+                combined_score = 0
+            elif use_ta and use_ml and ml_predictor_bt:
                 _bw = _private_weights('backtest_ta_ml', ('ta', 'ml'))
                 combined_score = ta_signal_val * 30 * _bw['ta'] + ml_signal_val * 60 * _bw['ml']
             elif use_ta:
@@ -183,12 +233,26 @@ class BacktestEngine:
             else:
                 action = 'GIỮ'
 
+            if signal_provider is not None:
+                try:
+                    action = signal_provider(window_df, i) or 'GIỮ'
+                except Exception as e:
+                    logger.warning("signal_provider failed for %s at %s: %s", symbol, current_date, e)
+                    action = 'GIỮ'
+
             # ---- Position Management ----
             exit_reason = None
             current_price_exit = current_price  # default
 
+            can_exit = position > 0 and (min_hold_days <= 0 or i - entry_idx >= min_hold_days)
+            current_open = float(df['open'].iloc[i]) if 'open' in df.columns else current_price
+            if not current_open or current_open != current_open:  # missing/NaN open
+                current_open = current_price
+
             if position > 0 and entry_price > 0:
                 pnl_pct = (current_price / entry_price - 1) * 100
+                gap_fill = min_hold_days > 0  # stops may have been hit while locked
+                prev_peak = peak_price
 
                 # Update trailing stop peak
                 if current_high > peak_price:
@@ -196,9 +260,13 @@ class BacktestEngine:
 
                 # Check Stop Loss (dùng low intraday cho thực tế hơn)
                 intraday_dd = (current_low / entry_price - 1) * 100
-                if stop_loss_pct > 0 and intraday_dd <= -stop_loss_pct:
+                if not can_exit:
+                    pass
+                elif stop_loss_pct > 0 and intraday_dd <= -stop_loss_pct:
                     exit_reason = 'STOP LOSS'
                     current_price_exit = entry_price * (1 - stop_loss_pct / 100)
+                    if gap_fill:
+                        current_price_exit = min(current_price_exit, current_open)
                 elif take_profit_pct > 0 and pnl_pct >= take_profit_pct:
                     exit_reason = 'TAKE PROFIT'
                     current_price_exit = entry_price * (1 + take_profit_pct / 100)
@@ -207,6 +275,15 @@ class BacktestEngine:
                     if current_low <= trail_stop_price:
                         exit_reason = 'TRAILING STOP'
                         current_price_exit = trail_stop_price
+                        if gap_fill:
+                            current_price_exit = min(current_price_exit, current_open)
+                if exit_reason is None and can_exit and atr_series is not None and prev_peak > 0:
+                    atr_prev = atr_series.iloc[i - 1] if i > 0 else float('nan')
+                    if atr_prev == atr_prev:  # not NaN
+                        atr_stop = prev_peak - trailing_atr_mult * float(atr_prev)
+                        if current_low <= atr_stop:
+                            exit_reason = 'ATR TRAILING STOP'
+                            current_price_exit = min(atr_stop, current_open)
 
                 if exit_reason:
                     sell_value = position * current_price_exit
@@ -257,6 +334,7 @@ class BacktestEngine:
                     entry_date = current_date
                     entry_commission = buy_commission
                     peak_price = current_price
+                    entry_idx = i
 
                     trades.append({
                         'type': 'MUA',
@@ -268,7 +346,7 @@ class BacktestEngine:
                         'commission': round(buy_commission, 0)
                     })
 
-            elif 'BÁN' in action and position > 0 and exit_reason is None:
+            elif 'BÁN' in action and position > 0 and exit_reason is None and can_exit:
                 sell_value = position * current_price
                 sell_commission = sell_value * commission_pct / 100
                 actual_pnl = sell_value - position * entry_price - entry_commission - sell_commission
@@ -369,7 +447,7 @@ class BacktestEngine:
         bh_return = (bh_final / initial_capital - 1) * 100
 
         # Trade stats
-        sell_trades = [t for t in trades if t['type'] in ('BÁN', 'TAKE PROFIT', 'STOP LOSS', 'TRAILING STOP', 'FORCE CLOSE')]
+        sell_trades = [t for t in trades if t['type'] != 'MUA']   # every exit type, incl. ATR trailing
         winning_trades = [t for t in sell_trades if t['pnl_pct'] > 0]
         losing_trades = [t for t in sell_trades if t['pnl_pct'] < 0]
         breakeven_trades = [t for t in sell_trades if t['pnl_pct'] == 0]
@@ -511,9 +589,26 @@ class BacktestEngine:
                 'trailing_stop_pct': trailing_stop_pct,
                 'commission_pct': commission_pct,
                 'cooldown_days': cooldown_days,
+                'min_hold_days': min_hold_days,
+                'trailing_atr_mult': trailing_atr_mult,
+                'atr_period': atr_period,
                 'ml_retrain_every': ml_retrain_every,
+                'embargo_days': embargo_days,
+                'signal_provider': getattr(signal_provider, '__name__', None) if signal_provider else None,
+            },
+
+            # ML diagnostics: a "TA + ML" run whose ML never trained is reported, not hidden
+            'ml_diagnostics': {
+                'enabled': bool(ml_predictor_bt),
+                'train_attempts': ml_train_attempts,
+                'train_failures': ml_train_failures,
+                'avg_train_samples': round(float(np.mean(ml_train_samples)), 1) if ml_train_samples else 0,
+                'last_error': ml_last_error,
+                'ml_effective': bool(ml_predictor_bt) and ml_train_attempts > ml_train_failures,
             },
         }
+        if ml_predictor_bt and ml_train_attempts and ml_train_failures == ml_train_attempts:
+            result['warnings'] = [f'ML không train được lần nào ({ml_last_error}); kết quả thực chất là TA-only.']
 
         return result
 
